@@ -31,6 +31,14 @@ public class ScoringEngineTests
         return w;
     }
 
+    /// <summary>Comune con boschi simbionti abbondanti e terreno ideale.</summary>
+    private static Comune Ideal(Comune c, string soil)
+    {
+        c.LandCover = new() { ["311"] = 0.5, ["312"] = 0.5 };
+        c.Soil = new() { [soil] = 1.0 };
+        return c;
+    }
+
     private static Comune Comune(double elevation = 300, params string[] known) => new()
     {
         Id = "000001", Name = "Test", Prov = "XX", Region = "Marche", Lat = 43, Lon = 13,
@@ -45,7 +53,7 @@ public class ScoringEngineTests
         var to = new DateOnly(2026, 12, 31);
         var dry = Series(from, to, m => m is >= 6 and <= 8 ? 5 : 80);
         var wet = Series(from, to, m => m is >= 6 and <= 8 ? 90 : 80);
-        var c = Comune(250, "magnatum");
+        var c = Ideal(Comune(250, "magnatum"), "alluvionale");
 
         var sDry = ScoringEngine.Score(c, Sp("magnatum"), dry, 2026, 11);
         var sWet = ScoringEngine.Score(c, Sp("magnatum"), wet, 2026, 11);
@@ -59,7 +67,7 @@ public class ScoringEngineTests
     public void Bianchetto_AutunnoPiovoso_AltoAGennaio()
     {
         var w = Series(new DateOnly(2025, 6, 1), new DateOnly(2026, 2, 28), m => m is >= 9 and <= 12 ? 110 : 60, tmean: 7);
-        var c = Comune(50, "borchii");
+        var c = Ideal(Comune(50, "borchii"), "sabbioso");
 
         var r = ScoringEngine.Score(c, Sp("borchii"), w, 2026, 1);
 
@@ -89,6 +97,31 @@ public class ScoringEngineTests
         var known = ScoringEngine.Habitat(Comune(300, "*"), Sp("magnatum"));
         var unknown = ScoringEngine.Habitat(Comune(300), Sp("magnatum"));
         Assert.True(known.Score > unknown.Score);
+    }
+
+    [Fact]
+    public void PinetaSuSabbia_BianchettoHabitatAlto_ComuneSenzaBoschiBasso()
+    {
+        var pineta = Comune(50, "borchii");
+        pineta.LandCover = new() { ["312"] = 0.4, ["210"] = 0.6 };
+        pineta.Soil = new() { ["sabbioso"] = 0.8, ["alluvionale"] = 0.2 };
+        var campi = Comune(50);
+        campi.LandCover = new() { ["210"] = 0.9, ["112"] = 0.1 };
+        campi.Soil = new() { ["argilloso"] = 1.0 };
+
+        var hPineta = ScoringEngine.Habitat(pineta, Sp("borchii"));
+        var hCampi = ScoringEngine.Habitat(campi, Sp("borchii"));
+        Assert.True(hPineta.Score >= 0.95, $"pineta {hPineta.Score}");
+        Assert.True(hCampi.Score < 0.3, $"campi {hCampi.Score}");
+    }
+
+    [Fact]
+    public void HabitatIdeale_ConMeteoIdeale_ArrivaA100()
+    {
+        var c = Comune(400, "melanosporum");
+        c.LandCover = new() { ["311"] = 0.6 };
+        c.Soil = new() { ["calcareo"] = 1.0 };
+        Assert.Equal(1.0, ScoringEngine.Habitat(c, Sp("melanosporum")).Score);
     }
 
     [Fact]

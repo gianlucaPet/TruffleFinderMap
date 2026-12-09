@@ -43,7 +43,7 @@ export default defineConfig({
             },
           },
           {
-            urlPattern: ({ url }) => url.hostname.endsWith('opentopomap.org') || url.hostname === 'tile.openstreetmap.org',
+            urlPattern: ({ url }) => url.hostname.endsWith('opentopomap.org') || url.hostname === 'tile.openstreetmap.org' || url.hostname === 'server.arcgisonline.com',
             handler: 'CacheFirst',
             options: {
               cacheName: 'tartufomap-tiles',

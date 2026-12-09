@@ -9,15 +9,28 @@ pipeline/ (.NET 10)  ── ogni notte ──►  web/public/data/*.json  ──
 ```
 
 1. **Comuni** (`prepare`, da fare una volta): confini ISTAT da [openpolis/geojson-italy](https://github.com/openpolis/geojson-italy), punto interno, geometria semplificata e circa 20 quote per comune dal DEM EU-DEM 25 m ([OpenTopoData](https://www.opentopodata.org/)).
-2. **Meteo** (`run`, ogni giorno) da [Open-Meteo](https://open-meteo.com/):
+2. **Bosco** (`landcover`, una volta): percentuale di superficie per classe CORINE di 3° livello in ogni comune, da una carta ufficiale per regione:
+   - Toscana: Uso e Copertura del Suolo 2019 (Geoscopio, WFS; i poligoni sono già divisi per comune, con l'area);
+   - Umbria: CORINE Land Cover 2018 (FeatureServer regionale);
+   - Marche: Carta Uso del Suolo 2007 (shapefile). Ha solo il 2° livello, quindi il bosco è ripartito in modo tipico: 85% latifoglie, 8% conifere, 7% misti.
+3. **Terreno** (`soil`, una volta): classi calcareo, marnoso, argilloso, arenaceo, sabbioso, alluvionale, colluviale e acido, ricavate dalla litologia:
+   - Toscana: DB Pedologico 1:10.000;
+   - Umbria: Carta geologica regionale;
+   - Marche: Carta geologica 1:10.000.
+
+   La classificazione usa le parole chiave di `pipeline/Data/Static/lithology_map.json`; il comando elenca le unità non riconosciute. I dati grezzi restano in `pipeline/.cache/landcover` e `pipeline/.cache/soil`; i risultati vanno in `comuni.json`, che è versionato, quindi la CI non li riscarica.
+4. **Meteo** (`run`, ogni giorno) da [Open-Meteo](https://open-meteo.com/):
    - dati osservati da aprile dell'anno scorso in poi (archivio ERA5/IFS), più gli ultimi 14 giorni;
    - previsione a 16 giorni;
    - previsione stagionale ECMWF SEAS5, circa 6 mesi, come anomalie mensili;
    - climatologia 2017–2024, scaricata una sola volta.
 
    Il meteo è calcolato su celle da 0,25° (circa 25 km); la climatologia su celle da 0,5°. Tutto resta in cache in `pipeline/.cache`.
-3. **Punteggio** (`pipeline/Scoring/ScoringEngine.cs`): `punteggio = habitat × meteo`.
-   - **Habitat** = quota adatta × copertura boschiva (per ora un valore medio) × bonus se la zona tartufigena è nota (`known_areas.json`).
+5. **Punteggio** (`pipeline/Scoring/ScoringEngine.cs`): `punteggio = habitat × meteo`.
+   - **Habitat** = quota adatta × (0,25 + 0,75 × bosco simbionte) × (0,4 + 0,6 × terreno adatto) × (zona nota ? 1 : 0,75).
+     - Il bosco è pieno quando le piante simbionti pesate coprono almeno il 35% del comune (`hostClasses` in `species.json`).
+     - Il terreno è pieno quando l'idoneità media pesata è almeno 0,75 (`soilClasses`).
+     - 100 = quota giusta, bosco e terreno ideali, zona nota e meteo perfetto.
    - **Meteo**: per ogni "finestra critica" della specie (es. pioggia giu–ago per il bianco) si valutano pioggia, giorni secchi consecutivi, temperatura e gelate. Il fattore peggiore pesa di più.
    - **Affidabilità**: *alta* se i dati sono soprattutto osservati o previsti a breve, *bassa* se pesano le medie storiche.
 
@@ -33,6 +46,8 @@ Requisiti e calendari delle specie sono in `pipeline/Data/Static/species.json`: 
 # pipeline
 dotnet test                                     # test del calcolo dei punteggi
 dotnet run --project pipeline -- prepare        # comuni e quote (una volta)
+dotnet run --project pipeline -- landcover      # bosco per comune (una volta, scarica circa 400 MB)
+dotnet run --project pipeline -- soil           # terreno per comune (una volta, servono gli archivi in .cache/soil)
 dotnet run --project pipeline -- run --wait     # meteo + punteggi → web/public/data
 
 # webapp
@@ -52,8 +67,7 @@ Per attivarlo: crea un repository GitHub, fai push, e in *Settings → Pages* sc
 
 ## Da fare (fase 2)
 
-- **Uso del suolo CORINE** per comune: percentuale di querceti, pinete e boschi misti (`Comune.LandCover`, già usato dal punteggio quando presente).
-- **pH del suolo** (SoilGrids/ESDAC).
+- CLC 2018 uniforme per le tre regioni quando il servizio ISPRA (`sdi.isprambiente.it/geoserver/lc1/wfs`) torna online, per sostituire la carta delle Marche del 2007.
 - **Stazioni meteo regionali vere**: SIR Toscana, Servizio Idrografico Umbria (open data), SIRMIP/AMAP Marche, con un'interfaccia comune e Open-Meteo come riserva.
 - Carte tartufigene regionali al posto della lista `known_areas.json`.
 - Griglia più fine (1–2 km) dentro i comuni grandi.

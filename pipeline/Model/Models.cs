@@ -35,6 +35,7 @@ public sealed record Species(
     string Soil,
     Range4 Altitude,
     Dictionary<string, double> HostClasses,
+    Dictionary<string, double>? SoilClasses,
     WeatherWindow[] Windows);
 
 public sealed record SpeciesFile(List<Species> Species);
@@ -55,6 +56,11 @@ public sealed class Comune
     public string[] KnownSpecies { get; set; } = [];
     /// <summary>Frazione di superficie per classe CORINE (es. "311" → 0.34). Null = non ancora calcolata.</summary>
     public Dictionary<string, double>? LandCover { get; set; }
+    /// <summary>Carta da cui viene LandCover (es. "CLC 2018 Umbria").</summary>
+    public string? LandCoverSource { get; set; }
+    /// <summary>Frazione di superficie per classe di terreno (calcareo, marnoso, …). Null = non calcolato.</summary>
+    public Dictionary<string, double>? Soil { get; set; }
+    public string? SoilSource { get; set; }
 
     public bool IsKnownFor(string speciesId) =>
         KnownSpecies.Contains("*") || KnownSpecies.Contains(speciesId);

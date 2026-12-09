@@ -40,11 +40,12 @@
           </select>
         </label>
         <label>Punteggio minimo <b id="min-score-val">0</b>
-          <input id="min-score" type="range" min="0" max="80" step="5" value="0" />
+          <input id="min-score" type="range" min="0" max="100" step="5" value="0" />
         </label>
         <label class="check"><input id="known-only" type="checkbox" /> Solo zone tartufigene note</label>
+        <label class="check"><input id="show-reserved" type="checkbox" checked /> Mostra tartufaie tabellate 🚫</label>
         <label>Mappa di base
-          <select id="basemap"><option value="topo">Topografica</option><option value="osm">Stradale</option></select>
+          <select id="basemap"><option value="topo">Topografica</option><option value="sat">Satellite</option><option value="osm">Stradale</option></select>
         </label>
       </div>
     </header>
@@ -55,7 +56,7 @@
         <div id="banner" class="banner" hidden></div>
         <div id="hover" class="hover" hidden></div>
         <div id="legend" class="legend"></div>
-        <div class="place-hint">Tocca la mappa nel punto del ritrovamento</div>
+        <div class="place-hint" id="place-hint">Tocca la mappa nel punto del ritrovamento</div>
         <aside id="sheet" class="sheet" aria-label="Dettaglio comune">
           <button id="sheet-close" class="sheet-close" aria-label="Chiudi">×</button>
           <div id="sheet-body"></div>
@@ -78,9 +79,21 @@
         <div class="btn-row">
           <button id="find-here" class="btn primary">📍 Qui dove sono</button>
           <button id="find-map" class="btn">Scegli sulla mappa</button>
-          <button id="find-export" class="btn">Esporta GeoJSON</button>
         </div>
         <ul id="finds" class="finds"></ul>
+        <h2>Tartufaie tabellate 🚫</h2>
+        <p class="muted small">Zone a raccolta riservata (cartelli di tartufaia controllata o coltivata). Le Regioni non pubblicano questi dati: segnale tu quando vedi i cartelli, compariranno sulla mappa come cerchi rossi. Suggerimento: tieni premuto sulla mappa per segnare un punto.</p>
+        <div class="btn-row">
+          <button id="res-here" class="btn danger-btn">🚫 Qui dove sono</button>
+          <button id="res-map" class="btn">Scegli sulla mappa</button>
+        </div>
+        <ul id="reserved" class="finds"></ul>
+        <h2>Backup e altri dispositivi</h2>
+        <p class="muted small">I dati restano solo su questo dispositivo: esportali per averne una copia o per caricarli su un altro telefono.</p>
+        <div class="btn-row">
+          <button id="find-export" class="btn">Esporta GeoJSON</button>
+          <label class="btn">Importa GeoJSON<input id="find-import" type="file" accept=".geojson,.json,application/geo+json,application/json" hidden /></label>
+        </div>
       </section>
 
       <section id="panel-info" class="panel page" hidden>
@@ -91,7 +104,7 @@
         <h2>Come funziona</h2>
         <p>Per ogni comune e specie il punteggio (0–100) combina:</p>
         <ul>
-          <li><b>Habitat</b>: quota del territorio comunale adatta alla specie, presenza tartufigena nota e, quando disponibile, copertura di boschi simbionti.</li>
+          <li><b>Habitat</b>: quota del territorio comunale adatta alla specie; percentuale di boschi con le piante simbionti (latifoglie, pinete, boschi misti…) dalle carte regionali di uso del suolo; tipo di terreno (calcareo, marnoso, alluvionale, sabbioso…) dalle carte geologiche e pedologiche; presenza tartufigena nota. 100 = quota giusta, boschi adatti, terreno ideale, zona nota e meteo perfetto.</li>
           <li><b>Meteo</b>: pioggia, giorni consecutivi senza pioggia, temperature e gelate nei mesi che decidono la maturazione (es. l'estate per il bianco, l'autunno per il bianchetto). Conta di più il fattore peggiore: un'estate secca abbassa molto il bianco anche se l'autunno è piovoso.</li>
         </ul>
         <p>Per i mesi passati si usano dati osservati; per i prossimi 16 giorni le previsioni; poi la previsione stagionale (circa 6 mesi) e infine le medie storiche. L'<b>affidabilità</b> indica quanto pesano dati reali rispetto alle stime.</p>
@@ -119,6 +132,33 @@
         <div class="btn-row">
           <button value="cancel" class="btn" formnovalidate>Annulla</button>
           <button value="save" class="btn primary">Salva</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="res-dialog">
+      <form method="dialog">
+        <h3>🚫 Tartufaia tabellata</h3>
+        <p class="muted">Posizione: <span id="res-coords"></span></p>
+        <label>Estensione approssimativa
+          <select id="res-radius"><option value="50">50 m</option><option value="100" selected>100 m</option><option value="200">200 m</option><option value="500">500 m</option><option value="1000">1 km</option></select>
+        </label>
+        <label>Note <input id="res-note" type="text" maxlength="200" placeholder="es. cartelli lungo il fosso, pioppeta recintata…" /></label>
+        <div class="btn-row">
+          <button value="cancel" class="btn" formnovalidate>Annulla</button>
+          <button value="save" class="btn primary">Salva</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="choose-dialog">
+      <form method="dialog">
+        <h3>Cosa vuoi segnare qui?</h3>
+        <p class="muted"><span id="choose-coords"></span></p>
+        <div class="btn-col">
+          <button value="find" class="btn primary">📍 Ritrovamento</button>
+          <button value="reserved" class="btn danger-btn">🚫 Tartufaia tabellata</button>
+          <button value="cancel" class="btn">Annulla</button>
         </div>
       </form>
     </dialog>

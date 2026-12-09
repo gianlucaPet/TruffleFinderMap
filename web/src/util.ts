@@ -86,3 +86,17 @@ export function scoreWord(v: number): string {
 export function scoreInk(v: number): string {
   return v >= 55 ? "#fff" : "#2b2118";
 }
+
+/** Classi CORINE (3° livello) in italiano breve. */
+export const CLC_LABEL: Record<string, string> = {
+  '210': 'seminativi', '211': 'seminativi', '212': 'seminativi irrigui',
+  '221': 'vigneti', '222': 'frutteti', '223': 'oliveti', '224': 'arboricoltura/pioppeti',
+  '231': 'prati stabili', '241': 'colture miste', '242': 'colture complesse', '243': 'colture con spazi naturali', '244': 'aree agroforestali',
+  '311': 'latifoglie (querce, pioppi, carpini…)', '312': 'conifere (pinete)', '313': 'boschi misti',
+  '321': 'pascoli', '322': 'brughiere', '323': 'macchia mediterranea', '324': 'boschi giovani e arbusteti',
+};
+
+export const SOIL_LABEL: Record<string, string> = {
+  calcareo: 'calcareo', marnoso: 'marnoso', argilloso: 'argilloso', arenaceo: 'arenaceo/ghiaioso',
+  sabbioso: 'sabbioso', alluvionale: 'alluvionale (fondovalle)', colluviale: 'detriti e accumuli di versante', acido: 'acido/siliceo',
+};

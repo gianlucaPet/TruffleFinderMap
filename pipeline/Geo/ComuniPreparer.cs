@@ -55,6 +55,10 @@ public sealed class ComuniPreparer(OpenTopoDataClient elevationClient, Action<st
         foreach (var name in known.Keys.Where(k => !byName.Contains(Normalize(k))))
             log($"  ATTENZIONE: comune '{name}' di known_areas.json non trovato nei confini");
 
+        // conserva bosco e terreno già calcolati (comandi landcover e soil)
+        var previous = File.Exists(paths.ComuniFile)
+            ? Json.Read<List<Comune>>(paths.ComuniFile).ToDictionary(c => c.Id)
+            : [];
         var comuni = new List<Comune>();
         int offset = 0;
         for (int i = 0; i < features.Count; i++)
@@ -67,12 +71,34 @@ public sealed class ComuniPreparer(OpenTopoDataClient elevationClient, Action<st
                 Id = c.Id, Name = c.Name, Prov = c.Prov, Region = c.Region, Lat = c.Lat, Lon = c.Lon,
                 Elevations = e,
                 KnownSpecies = known.FirstOrDefault(k => Normalize(k.Key) == Normalize(c.Name)).Value ?? [],
+                LandCover = previous.GetValueOrDefault(c.Id)?.LandCover,
+                LandCoverSource = previous.GetValueOrDefault(c.Id)?.LandCoverSource,
+                Soil = previous.GetValueOrDefault(c.Id)?.Soil,
+                SoilSource = previous.GetValueOrDefault(c.Id)?.SoilSource,
             });
         }
 
         Json.Write(paths.ComuniFile, comuni.OrderBy(c => c.Id).ToList());
         WriteMapGeoJson(paths.WebComuniGeoJson, features);
         log($"Scritti {paths.ComuniFile} e {paths.WebComuniGeoJson}");
+    }
+
+    /// <summary>Confini comunali completi (WGS84) per regione, letti dai file openpolis.</summary>
+    public static List<(string Id, string Region, Geometry Geom)> LoadGeometries(Paths paths)
+    {
+        var list = new List<(string, string, Geometry)>();
+        foreach (var file in Directory.GetFiles(paths.RawDir, "limits_R_*_municipalities.geojson").Order())
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(file));
+            foreach (var f in doc.RootElement.GetProperty("features").EnumerateArray())
+            {
+                var p = f.GetProperty("properties");
+                var geom = ReadGeometry(f.GetProperty("geometry"));
+                if (!geom.IsValid) geom = geom.Buffer(0);
+                list.Add((p.GetProperty("com_istat_code").GetString()!, p.GetProperty("reg_name").GetString()!, geom));
+            }
+        }
+        return list;
     }
 
     /// <summary>Riapplica known_areas.json senza rifare le quote.</summary>
@@ -120,25 +146,25 @@ public sealed class ComuniPreparer(OpenTopoDataClient elevationClient, Action<st
         File.WriteAllText(path, fc.ToJsonString());
     }
 
-    private static Geometry ReadGeometry(JsonElement g)
+    internal static Geometry ReadGeometry(JsonElement g, GeometryFactory? factory = null)
     {
         var type = g.GetProperty("type").GetString();
         var coords = g.GetProperty("coordinates");
         return type switch
         {
-            "Polygon" => ReadPolygon(coords),
-            "MultiPolygon" => Factory.CreateMultiPolygon(coords.EnumerateArray().Select(ReadPolygon).ToArray()),
+            "Polygon" => ReadPolygon(coords, factory ?? Factory),
+            "MultiPolygon" => (factory ?? Factory).CreateMultiPolygon(coords.EnumerateArray().Select(r => ReadPolygon(r, factory ?? Factory)).ToArray()),
             _ => throw new NotSupportedException(type),
         };
     }
 
-    private static Polygon ReadPolygon(JsonElement rings)
+    private static Polygon ReadPolygon(JsonElement rings, GeometryFactory factory)
     {
         var lr = rings.EnumerateArray()
-            .Select(r => Factory.CreateLinearRing(r.EnumerateArray()
+            .Select(r => factory.CreateLinearRing(r.EnumerateArray()
                 .Select(c => new Coordinate(c[0].GetDouble(), c[1].GetDouble())).ToArray()))
             .ToList();
-        return Factory.CreatePolygon(lr[0], lr.Skip(1).ToArray());
+        return factory.CreatePolygon(lr[0], lr.Skip(1).ToArray());
     }
 
     private static JsonObject WriteGeometry(Geometry g)

@@ -21,6 +21,8 @@ export interface Species {
   hosts: string;
   soil: string;
   altitude: Range4;
+  hostClasses: Record<string, number>;
+  soilClasses?: Record<string, number>;
   windows: { label: string }[];
 }
 
@@ -40,7 +42,7 @@ export type Source = 'oss' | 'prev' | 'stag' | 'clim';
 export type Reliability = 'high' | 'medium' | 'low';
 
 export interface SpeciesDetail {
-  habitat: { score: number; altitude: number; cover: number; known: boolean; coverEstimated: boolean };
+  habitat: { score: number; altitude: number; cover: number; known: boolean; coverEstimated: boolean; soil: number; soilEstimated: boolean };
   months: Record<string, { s: number; w: number; rel: Reliability; win: WindowDetail[] }>;
 }
 
@@ -54,6 +56,10 @@ export interface ComuneDetail {
   elev: { min: number; mean: number; max: number };
   known: string[];
   cell: string;
+  landCover?: Record<string, number> | null;
+  landCoverSource?: string | null;
+  soil?: Record<string, number> | null;
+  soilSource?: string | null;
   weather: {
     months: string[];
     rain: number[];
@@ -73,5 +79,15 @@ export interface Find {
   lon: number;
   date: string;
   species: string;
+  note: string;
+}
+
+/** Tartufaia tabellata (raccolta riservata) segnata dall'utente: cerchio di raggio `radius` metri. */
+export interface Reserved {
+  id: string;
+  lat: number;
+  lon: number;
+  radius: number;
+  date: string;
   note: string;
 }

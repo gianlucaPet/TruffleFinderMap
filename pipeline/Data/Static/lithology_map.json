@@ -1,0 +1,120 @@
+{
+  "_note": "Classificazione delle unità geologiche/pedologiche in classi di terreno. Nel testo descrittivo di ogni poligono vince la parola chiave che compare PRIMA. Le parole sono in minuscolo e cercate come sottostringhe. 'skip' esclude il poligono (aree urbane, acque).",
+  "skip": [
+    "antropic",
+    "non rilevabile",
+    "urbanizzat",
+    "specchi d'acqua",
+    "bacino idrico",
+    "discaric"
+  ],
+  "classes": {
+    "alluvionale": [
+      "alluvion",
+      "lacustr",
+      "palustr",
+      "conoid",
+      "fluvi",
+      "colmata",
+      "bonifica",
+      "piana costiera",
+      "torbos",
+      "lagunar",
+      "limos"
+    ],
+    "sabbioso": [
+      "spiaggia",
+      "dune",
+      "duna",
+      "sabbi",
+      "cordoni litorali"
+    ],
+    "colluviale": [
+      "frana",
+      "colluv",
+      "versante",
+      "detriti",
+      "detrito",
+      "glacis",
+      "moren"
+    ],
+    "acido": [
+      "ignee",
+      "ignimbrit",
+      "vulcan",
+      "tufi",
+      "tufo",
+      "trachit",
+      "granit",
+      "scisti",
+      "quarzit",
+      "anagenit",
+      "ofiolit",
+      "serpentin",
+      "gabbr",
+      "diabas",
+      "filladi",
+      "verrucano",
+      "macigno",
+      "metamorf",
+      "lapilli",
+      "granodiorit",
+      "colate",
+      "lavic",
+      "venanzit"
+    ],
+    "marnoso": [
+      "marn",
+      "schlier",
+      "bisciaro",
+      "scaglia cinerea",
+      "scaglia variegata",
+      "gess",
+      "tripoli",
+      "solfif",
+      "evaporit"
+    ],
+    "argilloso": [
+      "argill",
+      "pelit",
+      "colombacci",
+      "sillano",
+      "varicolori"
+    ],
+    "calcareo": [
+      "calcar",
+      "calcaren",
+      "maiolica",
+      "scaglia",
+      "corniola",
+      "rosso ammonitico",
+      "saccocoma",
+      "bugarone",
+      "dolomi",
+      "travertin",
+      "marmi",
+      "alberese",
+      "monte morello",
+      "posidonia",
+      "aptici",
+      "calcilutit",
+      "calcirudit"
+    ],
+    "arenaceo": [
+      "arenac",
+      "arenari",
+      "arenit",
+      "conglomer",
+      "ghiai",
+      "puddingh",
+      "molass",
+      "flysch",
+      "san donato",
+      "clastic",
+      "torbidit",
+      "acquaviva",
+      "sapigno",
+      "san marino"
+    ]
+  }
+}

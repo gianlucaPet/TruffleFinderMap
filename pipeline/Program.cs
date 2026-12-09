@@ -7,6 +7,8 @@ using TartufoMap.Pipeline.Sources;
 
 // Uso:
 //   dotnet run --project pipeline -- prepare        prepara i comuni (confini, quote) — una volta
+//   dotnet run --project pipeline -- landcover      copertura del suolo per comune (carte regionali) — una volta
+//   dotnet run --project pipeline -- soil           terreno per comune (carte geologiche/pedologiche) — una volta
 //   dotnet run --project pipeline -- run            aggiornamento giornaliero (meteo + punteggi + JSON)
 // Opzioni: --wait (aspetta se si supera il limite orario Open-Meteo), --today=AAAA-MM-GG, --root=cartella
 
@@ -27,6 +29,14 @@ switch (command)
 {
     case "prepare":
         await new ComuniPreparer(new OpenTopoDataClient(http, Log), Log).RunAsync(paths);
+        break;
+
+    case "landcover":
+        await new LandCoverPreparer(http, Log).RunAsync(paths);
+        break;
+
+    case "soil":
+        new SoilPreparer(Log).Run(paths);
         break;
 
     case "run":
@@ -53,7 +63,7 @@ switch (command)
     }
 
     default:
-        Console.Error.WriteLine($"Comando sconosciuto: {command}. Usa 'prepare' o 'run'.");
+        Console.Error.WriteLine($"Comando sconosciuto: {command}. Usa 'prepare', 'landcover', 'soil' o 'run'.");
         return 1;
 }
 return 0;

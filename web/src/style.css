@@ -259,3 +259,14 @@ details p { margin: 6px 0; font-size: 0.88rem; }
 .filters label.wide { flex-basis: 100%; }
 .ranking .name small.rain { color: var(--ink); }
 .ranking .name small.rain.good { color: var(--ok); font-weight: 600; }
+
+/* --- tartufaie tabellate --- */
+.btn.danger-btn { background: var(--ko); color: #fff; border-color: var(--ko); }
+label.btn { cursor: pointer; display: inline-block; }
+.btn-col { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.finds .res-ico { font-size: 1.1rem; }
+.reserved-note { color: var(--ko); font-weight: 600; }
+body.placing-reserved .place-hint { background: var(--ko); }
+.soil-ok { color: var(--ok, #2e7d32); font-weight: 600; }
+.soil-mid { color: #8a6d1a; }
+.soil-ko { color: var(--ko); }

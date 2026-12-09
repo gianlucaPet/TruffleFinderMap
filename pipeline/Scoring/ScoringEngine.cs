@@ -11,7 +11,7 @@ public sealed record WindowResult(
     string Period,
     double Rain);
 
-public sealed record HabitatResult(double Score, double Altitude, double Cover, bool Known, bool CoverEstimated);
+public sealed record HabitatResult(double Score, double Altitude, double Cover, bool Known, bool CoverEstimated, double Soil, bool SoilEstimated);
 
 public sealed record ScoreResult(
     double Score,
@@ -32,25 +32,39 @@ public static class ScoringEngine
     /// <summary>Copertura di simbionti che consideriamo "piena" (35% della superficie comunale).</summary>
     public const double FullCoverFraction = 0.35;
 
-    /// <summary>Valore usato finché l'uso del suolo (CORINE) non è stato calcolato per il comune.</summary>
-    public const double DefaultCover = 0.6;
+    /// <summary>Idoneità media del terreno oltre la quale il terreno conta come pienamente adatto.</summary>
+    public const double FullSoilSuitability = 0.75;
 
+    /// <summary>Valori usati se bosco o terreno non sono stati calcolati per il comune.</summary>
+    public const double DefaultCover = 0.6;
+    public const double DefaultSoil = 0.7;
+
+    /// <summary>
+    /// Habitat 0–1 = quota adatta × bosco simbionte × terreno adatto × presenza nota.
+    /// Vale 1 per un comune alla quota giusta, con boschi simbionti e terreno ideale, in zona tartufigena nota.
+    /// </summary>
     public static HabitatResult Habitat(Comune c, Species s)
     {
         double alt = c.Elevations.Length == 0
             ? 0.5
             : c.Elevations.Average(e => Trapezoid(e, s.Altitude));
 
-        bool estimated = c.LandCover is null;
-        double cover = estimated
+        bool coverEstimated = c.LandCover is null;
+        double cover = coverEstimated
             ? DefaultCover
             : Math.Clamp(
                 s.HostClasses.Sum(h => c.LandCover!.GetValueOrDefault(h.Key) * h.Value) / FullCoverFraction,
                 0, 1);
 
+        bool soilEstimated = c.Soil is null || s.SoilClasses is null;
+        double soil = soilEstimated
+            ? DefaultSoil
+            : Math.Clamp(c.Soil!.Sum(x => x.Value * s.SoilClasses!.GetValueOrDefault(x.Key)) / FullSoilSuitability, 0, 1);
+
         bool known = c.IsKnownFor(s.Id);
-        double score = alt * (0.3 + 0.7 * cover) * (known ? 1.0 : 0.7);
-        return new HabitatResult(Math.Round(score, 3), Math.Round(alt, 3), Math.Round(cover, 3), known, estimated);
+        double score = alt * (0.25 + 0.75 * cover) * (0.4 + 0.6 * soil) * (known ? 1.0 : 0.75);
+        return new HabitatResult(Math.Round(score, 3), Math.Round(alt, 3), Math.Round(cover, 3), known, coverEstimated,
+            Math.Round(soil, 3), soilEstimated);
     }
 
     public static ScoreResult Score(Comune c, Species s, WeatherSeries w, int year, int month)

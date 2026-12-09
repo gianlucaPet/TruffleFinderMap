@@ -103,6 +103,10 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
                 elev = new { min = elev.Min(), mean = Math.Round(elev.Average()), max = elev.Max() },
                 known = c.KnownSpecies,
                 cell = cellOf[c.Id],
+                landCover = c.LandCover?.OrderByDescending(x => x.Value).ToDictionary(x => x.Key, x => Math.Round(x.Value, 3)),
+                landCoverSource = c.LandCoverSource,
+                soil = c.Soil?.OrderByDescending(x => x.Value).ToDictionary(x => x.Key, x => x.Value),
+                soilSource = c.SoilSource,
                 weather = new
                 {
                     months = chartMonths.Select(m => m.ToString("yyyy-MM")),
@@ -124,12 +128,16 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
             months = monthKeys,
             comuni = comuni.Count,
             habitatEstimated = comuni.All(c => c.LandCover is null),
+            soilEstimated = comuni.All(c => c.Soil is null),
             openMeteoUnits = Math.Round(unitsUsed),
             sources = new[]
             {
                 "Meteo: Open-Meteo (ERA5/ECMWF IFS, previsioni 16 gg, stagionale ECMWF SEAS5) – CC BY 4.0",
                 "Confini comunali: ISTAT via openpolis/geojson-italy",
                 "Quote: EU-DEM 25 m (Copernicus) via OpenTopoData",
+                "Uso del suolo: Regione Toscana (Uso e Copertura del Suolo 2019, Geoscopio), Regione Umbria (CORINE Land Cover 2018), Regione Marche (Carta Uso del Suolo 2007) – CC BY 4.0 / Copernicus",
+                "Terreno: Regione Toscana (DB Pedologico), Regione Umbria (Carta geologica), Regione Marche (Carta geologica 1:10.000) – CC BY 4.0",
+                "Mappa satellitare: Esri World Imagery",
             },
         });
         log($"Scritti i dati per {comuni.Count} comuni, {species.Count} specie, {months.Count} mesi in {paths.WebDataDir}");

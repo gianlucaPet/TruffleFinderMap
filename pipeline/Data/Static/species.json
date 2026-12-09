@@ -12,7 +12,8 @@
       "hosts": "Pioppo, salice, tiglio, roverella, cerro, carpino nero; fondovalle, impluvi, fossi e golene",
       "soil": "Marnoso-calcareo, sciolto, fresco e umido tutto l'anno; pH 7–8,5",
       "altitude": { "min": 0, "optLo": 50, "optHi": 600, "max": 800 },
-      "hostClasses": { "311": 1.0, "313": 0.7, "324": 0.5, "222": 0.2 },
+      "hostClasses": { "311": 1.0, "313": 0.7, "324": 0.5, "224": 0.6, "222": 0.2 },
+      "soilClasses": { "alluvionale": 1.0, "colluviale": 0.9, "marnoso": 0.9, "arenaceo": 0.7, "argilloso": 0.5, "sabbioso": 0.5, "calcareo": 0.35, "acido": 0.1 },
       "windows": [
         { "label": "Piogge estive (giu–ago)", "anchor": "season", "from": -4, "to": -2, "rain": { "min": 60, "opt": 180 }, "maxDry": 25, "temp": { "min": 14, "optLo": 17, "optHi": 23, "max": 27 }, "weight": 3 },
         { "label": "Piogge di inizio autunno (set–ott)", "anchor": "season", "from": -1, "to": 0, "rain": { "min": 50, "opt": 150 }, "weight": 2 },
@@ -31,6 +32,7 @@
       "soil": "Calcareo, pietroso, ben drenato; pH 7,5–8,5",
       "altitude": { "min": 100, "optLo": 300, "optHi": 900, "max": 1100 },
       "hostClasses": { "311": 1.0, "323": 0.8, "313": 0.7, "324": 0.6 },
+      "soilClasses": { "calcareo": 1.0, "marnoso": 0.7, "colluviale": 0.5, "arenaceo": 0.3, "alluvionale": 0.25, "sabbioso": 0.25, "argilloso": 0.2, "acido": 0.0 },
       "windows": [
         { "label": "Temporali estivi (lug–ago)", "anchor": "season", "from": -5, "to": -4, "rain": { "min": 40, "opt": 120 }, "maxDry": 25, "weight": 3 },
         { "label": "Piogge autunnali (set–nov)", "anchor": "season", "from": -3, "to": -1, "rain": { "min": 100, "opt": 250 }, "weight": 1.5 },
@@ -49,6 +51,7 @@
       "soil": "Sabbioso o sciolto, adattabile; pH 6,5–8",
       "altitude": { "min": 0, "optLo": 0, "optHi": 700, "max": 1000 },
       "hostClasses": { "312": 1.0, "313": 0.9, "311": 0.6, "324": 0.5 },
+      "soilClasses": { "sabbioso": 1.0, "alluvionale": 0.7, "arenaceo": 0.7, "calcareo": 0.65, "marnoso": 0.6, "colluviale": 0.6, "argilloso": 0.4, "acido": 0.3 },
       "windows": [
         { "label": "Piogge autunnali (set–dic)", "anchor": "season", "from": -4, "to": -1, "rain": { "min": 120, "opt": 320 }, "weight": 3 },
         { "label": "Pioggia e mitezza del periodo", "anchor": "target", "from": -1, "to": 0, "rain": { "min": 30, "opt": 90 }, "temp": { "min": 1, "optLo": 5, "optHi": 14, "max": 20 }, "weight": 1.5 }
@@ -66,6 +69,7 @@
       "soil": "Calcareo, molto adattabile",
       "altitude": { "min": 0, "optLo": 200, "optHi": 1200, "max": 1500 },
       "hostClasses": { "311": 1.0, "313": 0.9, "312": 0.6, "324": 0.6 },
+      "soilClasses": { "calcareo": 1.0, "marnoso": 0.9, "colluviale": 0.7, "arenaceo": 0.5, "alluvionale": 0.5, "sabbioso": 0.5, "argilloso": 0.4, "acido": 0.1 },
       "windows": [
         { "label": "Piogge primaverili (mar–mag)", "anchor": "season", "from": -3, "to": -1, "rain": { "min": 100, "opt": 250 }, "weight": 3 },
         { "label": "Pioggia e caldo del periodo", "anchor": "target", "from": -1, "to": 0, "rain": { "min": 30, "opt": 90 }, "maxDry": 25, "temp": { "min": 10, "optLo": 14, "optHi": 22, "max": 27 }, "weight": 1.5 }
@@ -83,6 +87,7 @@
       "soil": "Calcareo",
       "altitude": { "min": 200, "optLo": 400, "optHi": 1200, "max": 1500 },
       "hostClasses": { "311": 1.0, "313": 0.9, "312": 0.5, "324": 0.6 },
+      "soilClasses": { "calcareo": 1.0, "marnoso": 0.9, "colluviale": 0.7, "arenaceo": 0.5, "alluvionale": 0.4, "sabbioso": 0.4, "argilloso": 0.4, "acido": 0.1 },
       "windows": [
         { "label": "Piogge di fine estate (ago–set)", "anchor": "season", "from": -2, "to": -1, "rain": { "min": 60, "opt": 170 }, "maxDry": 25, "weight": 3 },
         { "label": "Pioggia del periodo", "anchor": "target", "from": -1, "to": 0, "rain": { "min": 40, "opt": 110 }, "weight": 1 }
@@ -100,6 +105,7 @@
       "soil": "Calcareo-argilloso, più compatto",
       "altitude": { "min": 0, "optLo": 200, "optHi": 900, "max": 1100 },
       "hostClasses": { "311": 1.0, "313": 0.8, "324": 0.6 },
+      "soilClasses": { "marnoso": 1.0, "calcareo": 0.9, "colluviale": 0.8, "alluvionale": 0.6, "argilloso": 0.6, "arenaceo": 0.4, "sabbioso": 0.3, "acido": 0.05 },
       "windows": [
         { "label": "Piogge di fine estate–autunno (ago–ott)", "anchor": "season", "from": -5, "to": -3, "rain": { "min": 100, "opt": 260 }, "weight": 3 },
         { "label": "Piogge di inizio inverno (nov–dic)", "anchor": "season", "from": -2, "to": -1, "rain": { "min": 80, "opt": 200 }, "weight": 1.5 },
@@ -117,7 +123,8 @@
       "hosts": "Pioppo, salice, querce, nocciolo; spesso con il bianco pregiato",
       "soil": "Argilloso, umido; pH 7–8",
       "altitude": { "min": 0, "optLo": 50, "optHi": 600, "max": 800 },
-      "hostClasses": { "311": 1.0, "313": 0.7, "324": 0.5 },
+      "hostClasses": { "311": 1.0, "313": 0.7, "324": 0.5, "224": 0.5 },
+      "soilClasses": { "alluvionale": 1.0, "colluviale": 0.8, "argilloso": 0.8, "marnoso": 0.8, "arenaceo": 0.4, "sabbioso": 0.4, "calcareo": 0.3, "acido": 0.05 },
       "windows": [
         { "label": "Piogge estive (lug–set)", "anchor": "season", "from": -2, "to": 0, "rain": { "min": 80, "opt": 200 }, "maxDry": 25, "weight": 3 },
         { "label": "Pioggia del mese precedente", "anchor": "target", "from": -1, "to": -1, "rain": { "min": 25, "opt": 70 }, "weight": 1 }

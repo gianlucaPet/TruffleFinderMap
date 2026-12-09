@@ -3,9 +3,9 @@ import type { GeoJSONSource, MapGeoJSONFeature } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import { bindChartTips, rainChart } from './chart';
-import { addFind, deleteFind, exportFinds, findsGeoJson, loadFinds } from './finds';
-import type { ComuneDetail, ComuneProps, Meta, ScoresFile, Species } from './types';
-import { BASE, esc, getJson, monthLabel, monthName, RELIABILITY, SCALE, scoreColor, scoreInk, scoreWord, SOURCE_LABEL } from './util';
+import { addFind, addReserved, deleteFind, deleteReserved, exportAll, findsGeoJson, importAll, loadFinds, loadReserved, parseReserved, reservedGeoJson } from './finds';
+import type { ComuneDetail, ComuneProps, Meta, Reserved, ScoresFile, Species } from './types';
+import { BASE, CLC_LABEL, esc, getJson, monthLabel, monthName, RELIABILITY, SCALE, scoreColor, scoreInk, scoreWord, SOIL_LABEL, SOURCE_LABEL } from './util';
 
 interface State {
   species: string;
@@ -15,6 +15,8 @@ interface State {
   knownOnly: boolean;
   /** total = habitat × meteo; meteo = solo quanto il meteo è stato favorevole */
   mode: 'total' | 'meteo';
+  basemap: 'topo' | 'sat' | 'osm';
+  showReserved: boolean;
   selected: string | null;
 }
 
@@ -26,7 +28,10 @@ let comuni: GeoJSON.FeatureCollection<GeoJSON.Geometry, ComuneProps>;
 let comuneById = new Map<string, ComuneProps>();
 let scores: ScoresFile | null = null;
 let todayIdx = 0;
-let placingFind = false;
+/** Modalità "tocca la mappa per segnare": ritrovamento o tartufaia tabellata. */
+let placing: null | 'find' | 'reserved' = null;
+/** Zone riservate condivise, pubblicate in data/reserved.geojson. */
+let sharedReserved: Reserved[] = [];
 
 const saved = JSON.parse(localStorage.getItem('tartufomap.state') ?? '{}') as Partial<State>;
 const state: State = {
@@ -36,6 +41,8 @@ const state: State = {
   minScore: saved.minScore ?? 0,
   knownOnly: saved.knownOnly ?? false,
   mode: saved.mode ?? 'total',
+  basemap: saved.basemap ?? 'topo',
+  showReserved: saved.showReserved ?? true,
   selected: null,
 };
 
@@ -46,7 +53,7 @@ const map = new maplibregl.Map({
   center: [12.3, 43.3],
   zoom: 7,
   minZoom: 6,
-  maxZoom: 16,
+  maxZoom: 18,
   attributionControl: { compact: true },
   style: {
     version: 8,
@@ -65,9 +72,23 @@ const map = new maplibregl.Map({
         maxzoom: 19,
         attribution: '© OpenStreetMap contributors',
       },
+      sat: {
+        type: 'raster',
+        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+        tileSize: 256,
+        maxzoom: 19,
+        attribution: 'Immagini © Esri, Maxar, Earthstar Geographics',
+      },
+      places: {
+        type: 'raster',
+        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],
+        tileSize: 256,
+        maxzoom: 19,
+      },
     },
     layers: [
       { id: 'osm', type: 'raster', source: 'osm', layout: { visibility: 'none' } },
+      { id: 'sat', type: 'raster', source: 'sat', layout: { visibility: 'none' } },
       { id: 'topo', type: 'raster', source: 'topo', paint: { 'raster-saturation': -0.75, 'raster-contrast': -0.15, 'raster-brightness-min': 0.1 } },
     ],
   },
@@ -77,10 +98,11 @@ map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAc
 map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
 async function init() {
-  [meta, species, comuni] = await Promise.all([
+  [meta, species, comuni, sharedReserved] = await Promise.all([
     getJson<Meta>('data/meta.json'),
     getJson<{ species: Species[] }>('data/species.json').then(s => s.species),
     getJson<GeoJSON.FeatureCollection<GeoJSON.Geometry, ComuneProps>>('data/comuni.geojson'),
+    getJson<GeoJSON.FeatureCollection>('data/reserved.geojson').then(parseReserved).catch(() => [] as Reserved[]),
   ]);
   comuneById = new Map(comuni.features.map(f => [f.properties.id, f.properties]));
   if (!species.some(s => s.id === state.species)) state.species = species[0].id;
@@ -111,6 +133,8 @@ function addLayers() {
       'fill-opacity': expr(['case', ['>', score, 0], 0.78, 0]),
     },
   });
+  // nomi di luogo sopra il colore dei comuni (solo con il satellite)
+  map.addLayer({ id: 'places', type: 'raster', source: 'places', layout: { visibility: 'none' } });
   map.addLayer({
     id: 'comuni-line',
     type: 'line',
@@ -124,6 +148,19 @@ function addLayers() {
     filter: ['==', ['get', 'id'], ''],
     paint: { 'line-color': '#1f3d2b', 'line-width': 3 },
   });
+  map.addSource('reserved', { type: 'geojson', data: reservedGeoJson(sharedReserved) });
+  map.addLayer({
+    id: 'reserved-fill',
+    type: 'fill',
+    source: 'reserved',
+    paint: { 'fill-color': '#d7301f', 'fill-opacity': 0.22 },
+  });
+  map.addLayer({
+    id: 'reserved-line',
+    type: 'line',
+    source: 'reserved',
+    paint: { 'line-color': '#b2182b', 'line-width': 2.5, 'line-dasharray': [2, 1.5] },
+  });
   map.addSource('finds', { type: 'geojson', data: findsGeoJson() });
   map.addLayer({
     id: 'finds',
@@ -133,14 +170,17 @@ function addLayers() {
   });
 
   map.on('click', e => {
-    if (placingFind) {
-      placingFind = false;
-      document.body.classList.remove('placing');
-      openFindForm(e.lngLat.lat, e.lngLat.lng);
+    if (placing) {
+      const what = placing;
+      stopPlacing();
+      if (what === 'find') openFindForm(e.lngLat.lat, e.lngLat.lng);
+      else openReservedForm(e.lngLat.lat, e.lngLat.lng);
       return;
     }
     const f = map.queryRenderedFeatures(e.point, { layers: ['finds'] })[0];
     if (f) { showFindPopup(f, e.lngLat); return; }
+    const r = map.queryRenderedFeatures(e.point, { layers: ['reserved-fill'] })[0];
+    if (r) { showReservedPopup(r, e.lngLat); return; }
     const c = map.queryRenderedFeatures(e.point, { layers: ['comuni-fill'] })[0];
     if (c) selectComune(String(c.properties.id));
   });
@@ -151,6 +191,43 @@ function addLayers() {
     if (p) { hover.textContent = p.name; hover.hidden = false; }
   });
   map.on('mouseleave', 'comuni-fill', () => { map.getCanvas().style.cursor = ''; $('#hover').hidden = true; });
+
+  // tocco lungo (telefono) o tasto destro (PC): scegli cosa segnare in quel punto
+  map.on('contextmenu', e => chooseMark(e.lngLat.lat, e.lngLat.lng));
+  let pressTimer = 0;
+  map.on('touchstart', e => {
+    if (e.originalEvent.touches.length !== 1) return;
+    const ll = e.lngLat;
+    pressTimer = window.setTimeout(() => chooseMark(ll.lat, ll.lng), 650);
+  });
+  const cancelPress = () => window.clearTimeout(pressTimer);
+  map.on('touchend', cancelPress);
+  map.on('touchmove', cancelPress);
+  map.on('touchcancel', cancelPress);
+  map.on('movestart', cancelPress);
+
+  applyBasemap();
+  applyReservedVisibility();
+}
+
+function applyBasemap() {
+  const v = state.basemap;
+  map.setLayoutProperty('topo', 'visibility', v === 'topo' ? 'visible' : 'none');
+  map.setLayoutProperty('osm', 'visibility', v === 'osm' ? 'visible' : 'none');
+  map.setLayoutProperty('sat', 'visibility', v === 'sat' ? 'visible' : 'none');
+  map.setLayoutProperty('places', 'visibility', v === 'sat' ? 'visible' : 'none');
+  const score = ['coalesce', ['feature-state', 'score'], 0];
+  // sul satellite il colore è più trasparente per vedere i boschi sotto
+  map.setPaintProperty('comuni-fill', 'fill-opacity', expr(['case', ['>', score, 0], v === 'sat' ? 0.5 : 0.78, 0]));
+  map.setPaintProperty('comuni-line', 'line-color', v === 'sat' ? '#fff3d6' : '#5b4a3a');
+  map.setPaintProperty('comuni-line', 'line-opacity', v === 'sat' ? 0.8 : 0.55);
+  map.setPaintProperty('comuni-sel', 'line-color', v === 'sat' ? '#ffd23f' : '#1f3d2b');
+}
+
+function applyReservedVisibility() {
+  const vis = state.showReserved ? 'visible' : 'none';
+  map.setLayoutProperty('reserved-fill', 'visibility', vis);
+  map.setLayoutProperty('reserved-line', 'visibility', vis);
 }
 
 function buildControls() {
@@ -184,23 +261,35 @@ function buildControls() {
   document.querySelectorAll<HTMLButtonElement>('.mode-toggle button').forEach(b =>
     b.addEventListener('click', () => { state.mode = b.dataset.mode as State['mode']; refresh(); }));
   $('#filters-btn').addEventListener('click', () => $('#filters').classList.toggle('open'));
-  $<HTMLSelectElement>('#basemap').addEventListener('change', e => {
-    const v = (e.target as HTMLSelectElement).value;
-    map.setLayoutProperty('topo', 'visibility', v === 'topo' ? 'visible' : 'none');
-    map.setLayoutProperty('osm', 'visibility', v === 'osm' ? 'visible' : 'none');
-  });
+  const basemap = $<HTMLSelectElement>('#basemap');
+  basemap.value = state.basemap;
+  basemap.addEventListener('change', () => { state.basemap = basemap.value as State['basemap']; applyBasemap(); saveState(); });
+  const showRes = $<HTMLInputElement>('#show-reserved');
+  showRes.checked = state.showReserved;
+  showRes.addEventListener('change', () => { state.showReserved = showRes.checked; applyReservedVisibility(); saveState(); });
 
   document.querySelectorAll<HTMLButtonElement>('nav button').forEach(b =>
     b.addEventListener('click', () => showTab(b.dataset.tab!)));
   $('#sheet-close').addEventListener('click', closeSheet);
   $('#search').addEventListener('input', renderRanking);
   $('#find-here').addEventListener('click', addFindAtMyPosition);
-  $('#find-map').addEventListener('click', () => {
-    placingFind = true;
-    document.body.classList.add('placing');
-    showTab('map');
+  $('#find-map').addEventListener('click', () => startPlacing('find'));
+  $('#res-here').addEventListener('click', () => atMyPosition(openReservedForm));
+  $('#res-map').addEventListener('click', () => startPlacing('reserved'));
+  $('#find-export').addEventListener('click', exportAll);
+  $<HTMLInputElement>('#find-import').addEventListener('change', async e => {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    try {
+      const n = importAll(JSON.parse(await file.text()) as GeoJSON.FeatureCollection);
+      renderFinds();
+      alert(n ? `Importati ${n} elementi.` : 'Nessun elemento nuovo da importare.');
+    } catch {
+      alert('File non valido: serve un GeoJSON esportato da TartufoMap.');
+    }
   });
-  $('#find-export').addEventListener('click', exportFinds);
 }
 
 function stepMonth(d: number) {
@@ -231,8 +320,12 @@ function visible(id: string): boolean {
   return true;
 }
 
-async function refresh() {
+function saveState() {
   localStorage.setItem('tartufomap.state', JSON.stringify({ ...state, selected: undefined }));
+}
+
+async function refresh() {
+  saveState();
   const sp = currentSpecies();
   document.querySelectorAll<HTMLElement>('.chip').forEach(c => c.classList.toggle('on', c.dataset.id === sp.id));
   const mKey = currentMonth();
@@ -371,12 +464,13 @@ async function renderSheet(id: string) {
     ${m ? `<h3>Perché</h3>
     <ul class="why">
       <li class="${hc}"><span class="ico">${ico(hc)}</span>
-        <div><b>Habitat</b><br>quota adatta sul ${Math.round(h.altitude * 100)}% del territorio (ideale ${sp.altitude.optLo}–${sp.altitude.optHi} m)
-        · ${h.known ? '<b class="known">zona tartufigena nota</b>' : 'zona non censita come tartufigena'}
-        ${h.coverEstimated ? '<br><small class="muted">copertura boschiva non ancora calcolata: uso un valore medio</small>' : ` · simbionti ${Math.round(h.cover * 100)}%`}</div>
+        <div><b>Habitat complessivo</b><br>quota adatta sul ${Math.round(h.altitude * 100)}% del territorio (ideale ${sp.altitude.optLo}–${sp.altitude.optHi} m)
+        · ${h.known ? '<b class="known">zona tartufigena nota</b>' : 'zona non censita come tartufigena'}</div>
         <span class="pct">${Math.round(h.score * 100)}%</span></li>
+      ${habitatRows(d, sp, h)}
       ${windows}
     </ul>` : `<p class="muted">Fuori stagione in questo mese (stagione: ${sp.seasonMonths.map(x => monthName(x)).join(', ')}).</p>`}
+    ${reservedNote(id)}
     <h3>Questo mese, per specie</h3>
     <div class="minis">${others}</div>
     <h3>Pioggia mensile <small class="muted">(cella meteo di circa 25 km)</small></h3>
@@ -386,6 +480,36 @@ async function renderSheet(id: string) {
   body.querySelectorAll<HTMLButtonElement>('.mini').forEach(b =>
     b.addEventListener('click', () => { state.species = b.dataset.sp!; refresh(); }));
   bindChartTips(body);
+}
+
+/** Righe "Bosco" e "Terreno" del Perché, con le percentuali reali del comune. */
+function habitatRows(d: ComuneDetail, sp: Species, h: ComuneDetail['species'][string]['habitat']): string {
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  let cover: string;
+  if (h.coverEstimated || !d.landCover) cover = '<small class="muted">copertura del suolo non disponibile: uso un valore medio</small>';
+  else {
+    const hosts = Object.entries(sp.hostClasses)
+      .map(([k]) => [k, d.landCover![k] ?? 0] as const)
+      .filter(([, v]) => v >= 0.005)
+      .sort((a, b) => b[1] - a[1]);
+    const woods = ['311', '312', '313', '324'].reduce((a, k) => a + (d.landCover![k] ?? 0), 0);
+    cover = (hosts.length ? 'adatti alla specie: ' + hosts.map(([k, v]) => `${CLC_LABEL[k] ?? k} ${pct(v)}`).join(', ') : 'nessun bosco adatto alla specie')
+      + `<br><small class="muted">boschi e arbusteti in tutto: ${pct(woods)} del comune${d.landCoverSource ? ' · ' + esc(d.landCoverSource) : ''}</small>`;
+  }
+  const cc = cls(h.cover, 0.6, 0.3);
+  let soil: string;
+  if (h.soilEstimated || !d.soil) soil = '<small class="muted">carta dei terreni non disponibile: uso un valore medio</small>';
+  else {
+    const parts = Object.entries(d.soil).filter(([, v]) => v >= 0.03)
+      .map(([k, v]) => {
+        const w = sp.soilClasses?.[k] ?? 0;
+        return `<span class="soil-${w >= 0.7 ? 'ok' : w >= 0.4 ? 'mid' : 'ko'}">${SOIL_LABEL[k] ?? k} ${pct(v)}</span>`;
+      });
+    soil = parts.join(', ') + `<br><small class="muted">verde = adatto, rosso = poco adatto a questa specie${d.soilSource ? ' · ' + esc(d.soilSource) : ''}</small>`;
+  }
+  const sc = cls(h.soil, 0.6, 0.3);
+  return `<li class="${cc}"><span class="ico">${ico(cc)}</span><div><b>Bosco</b><br>${cover}</div><span class="pct">${pct(h.cover)}</span></li>
+    <li class="${sc}"><span class="ico">${ico(sc)}</span><div><b>Terreno</b><br>${soil}</div><span class="pct">${pct(h.soil)}</span></li>`;
 }
 
 function showTab(tab: string) {
@@ -406,9 +530,119 @@ function renderInfo() {
   $('#sources').innerHTML = meta.sources.map(s => `<li>${esc(s)}</li>`).join('');
 }
 
+/** Avviso nella scheda se nel comune ci sono tartufaie tabellate segnate. */
+function reservedNote(id: string): string {
+  const f = comuni.features.find(x => x.properties.id === id);
+  if (!f) return '';
+  const all = [...loadReserved(), ...sharedReserved];
+  const n = all.filter(r => inGeometry(f.geometry, r.lon, r.lat)).length;
+  return n ? `<p class="reserved-note">🚫 ${n === 1 ? '1 tartufaia tabellata segnata' : `${n} tartufaie tabellate segnate`} in questo comune: lì la raccolta è riservata.</p>` : '';
+}
+
+function inRing(ring: number[][], x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function inGeometry(g: GeoJSON.Geometry, x: number, y: number): boolean {
+  const poly = (p: number[][][]) => inRing(p[0], x, y) && !p.slice(1).some(h => inRing(h, x, y));
+  if (g.type === 'Polygon') return poly(g.coordinates);
+  if (g.type === 'MultiPolygon') return g.coordinates.some(poly);
+  return false;
+}
+
+// --- segnare punti sulla mappa ---
+function startPlacing(what: 'find' | 'reserved') {
+  placing = what;
+  $('#place-hint').textContent = what === 'find' ? 'Tocca la mappa nel punto del ritrovamento' : 'Tocca la mappa dove hai visto i cartelli della tartufaia';
+  document.body.classList.add('placing');
+  document.body.classList.toggle('placing-reserved', what === 'reserved');
+  showTab('map');
+}
+
+function stopPlacing() {
+  placing = null;
+  document.body.classList.remove('placing', 'placing-reserved');
+}
+
+function chooseMark(lat: number, lon: number) {
+  const dlg = $<HTMLDialogElement>('#choose-dialog');
+  if (dlg.open) return;
+  $('#choose-coords').textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+  dlg.returnValue = '';
+  dlg.showModal();
+  dlg.onclose = () => {
+    if (dlg.returnValue === 'find') openFindForm(lat, lon);
+    else if (dlg.returnValue === 'reserved') openReservedForm(lat, lon);
+  };
+}
+
+function atMyPosition(fn: (lat: number, lon: number) => void) {
+  if (!navigator.geolocation) { alert('Geolocalizzazione non disponibile'); return; }
+  navigator.geolocation.getCurrentPosition(
+    p => fn(p.coords.latitude, p.coords.longitude),
+    err => alert('Posizione non disponibile: ' + err.message),
+    { enableHighAccuracy: true, timeout: 15000 },
+  );
+}
+
+function openReservedForm(lat: number, lon: number) {
+  const dlg = $<HTMLDialogElement>('#res-dialog');
+  $('#res-coords').textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+  $<HTMLInputElement>('#res-note').value = '';
+  dlg.returnValue = '';
+  dlg.showModal();
+  dlg.onclose = () => {
+    if (dlg.returnValue !== 'save') return;
+    addReserved({
+      lat, lon,
+      radius: Number($<HTMLSelectElement>('#res-radius').value),
+      date: new Date().toISOString().slice(0, 10),
+      note: $<HTMLInputElement>('#res-note').value.trim(),
+    });
+    if (!state.showReserved) { state.showReserved = true; $<HTMLInputElement>('#show-reserved').checked = true; applyReservedVisibility(); saveState(); }
+    renderFinds();
+    if (state.selected) renderSheet(state.selected);
+  };
+}
+
+function showReservedPopup(f: MapGeoJSONFeature, at: maplibregl.LngLat) {
+  const p = f.properties;
+  const el = document.createElement('div');
+  el.innerHTML = `<b>🚫 Tartufaia tabellata</b><br>raccolta riservata · circa ${p.radius} m${p.note ? '<br>' + esc(String(p.note)) : ''}
+    ${p.date ? `<br><small>segnata il ${new Date(String(p.date)).toLocaleDateString('it-IT')}</small>` : ''}
+    ${p.shared ? '<br><small>zona condivisa</small>' : '<br><button class="link danger">elimina</button>'}`;
+  const popup = new maplibregl.Popup({ offset: 6 }).setLngLat(at).setDOMContent(el).addTo(map);
+  el.querySelector('button')?.addEventListener('click', () => {
+    if (!confirm('Eliminare questa tartufaia tabellata?')) return;
+    deleteReserved(String(p.id));
+    popup.remove();
+    renderFinds();
+  });
+}
+
 // --- ritrovamenti ---
 function renderFinds() {
   (map.getSource('finds') as GeoJSONSource | undefined)?.setData(findsGeoJson());
+  (map.getSource('reserved') as GeoJSONSource | undefined)?.setData(reservedGeoJson(sharedReserved));
+  const res = loadReserved();
+  $('#reserved').innerHTML = res.length
+    ? res.map(r => `<li><span class="res-ico" aria-hidden="true">🚫</span><div><b>Tartufaia tabellata</b> · circa ${r.radius} m${r.date ? ' · ' + new Date(r.date).toLocaleDateString('it-IT') : ''}
+        <br><small>${r.lat.toFixed(5)}, ${r.lon.toFixed(5)}${r.note ? ' · ' + esc(r.note) : ''}</small></div>
+        <button class="link" data-rgo="${r.id}">mappa</button><button class="link danger" data-rdel="${r.id}">elimina</button></li>`).join('')
+    : '<li class="empty">Nessuna tartufaia tabellata segnata.</li>';
+  $('#reserved').querySelectorAll<HTMLButtonElement>('[data-rdel]').forEach(b => b.addEventListener('click', () => {
+    if (confirm('Eliminare questa tartufaia tabellata?')) { deleteReserved(b.dataset.rdel!); renderFinds(); }
+  }));
+  $('#reserved').querySelectorAll<HTMLButtonElement>('[data-rgo]').forEach(b => b.addEventListener('click', () => {
+    const r = loadReserved().find(x => x.id === b.dataset.rgo)!;
+    showTab('map');
+    map.flyTo({ center: [r.lon, r.lat], zoom: 15 });
+  }));
   const list = loadFinds();
   $('#finds').innerHTML = list.length
     ? list.map(f => {
@@ -429,12 +663,7 @@ function renderFinds() {
 }
 
 function addFindAtMyPosition() {
-  if (!navigator.geolocation) { alert('Geolocalizzazione non disponibile'); return; }
-  navigator.geolocation.getCurrentPosition(
-    p => openFindForm(p.coords.latitude, p.coords.longitude),
-    err => alert('Posizione non disponibile: ' + err.message),
-    { enableHighAccuracy: true, timeout: 15000 },
-  );
+  atMyPosition(openFindForm);
 }
 
 function openFindForm(lat: number, lon: number) {
