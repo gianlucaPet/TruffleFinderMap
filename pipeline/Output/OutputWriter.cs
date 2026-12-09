@@ -162,13 +162,12 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
         var comuneIdx = comuneIds.Select((id, k) => (id, k)).ToDictionary(x => x.id, x => x.k);
         var cells = grid.Cells.Where(g => byId.ContainsKey(g.C)).ToList();
 
-        // cella meteo di ogni cella della griglia (se non c'è, quella del comune)
+        // cella meteo di ogni cella della griglia: quella del comune, così la scheda della zona e il dettaglio meteo coincidono
         var wKeys = new List<string>();
         var wIdx = new Dictionary<string, int>();
         int WeatherOf(GridCell g)
         {
-            var key = WeatherStore.CellKey(grid.Lat0 + (g.J + 0.5) * grid.Dlat, grid.Lon0 + (g.I + 0.5) * grid.Dlon, WeatherStore.FineStep);
-            if (!weatherByCell.ContainsKey(key)) key = cellOf[g.C];
+            var key = cellOf[g.C];
             if (!wIdx.TryGetValue(key, out var k)) { k = wKeys.Count; wKeys.Add(key); wIdx[key] = k; }
             return k;
         }

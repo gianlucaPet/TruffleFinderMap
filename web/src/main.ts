@@ -501,6 +501,7 @@ async function renderCellSheet(k: number) {
   const soil = so && sp.soilClasses ? Math.min(1, Object.entries(so).reduce((a, [c, f]) => a + f * (sp.soilClasses![c] ?? 0), 0) / 0.75) : 0.7;
   const topo = topoFactor(sp, cd);
   const known = scores.known.includes(istat);
+  const m = d.species[sp.id]?.months[mKey];
   const hosts = lc ? Object.entries(sp.hostClasses).map(([c]) => [c, lc[c] ?? 0] as const).filter(([, f]) => f >= 0.02).sort((a, b) => b[1] - a[1]) : [];
   const row = (c: string, title: string, txt: string, val: number) => `<li class="${c}"><span class="ico">${ico(c)}</span><div><b>${title}</b><br>${txt}</div><span class="pct">${pct(val)}</span></li>`;
   const topoWanted = Object.keys(sp.topo ?? {}).map(t => ({ water: 'vicino a fossi e torrenti', sunny: 'versanti al sole', north: 'versanti freschi a nord', flat: 'zone pianeggianti' })[t]).filter(Boolean).join(', ');
@@ -512,23 +513,31 @@ async function renderCellSheet(k: number) {
     </header>
     <section class="score-box">
       <div class="big" style="--c:${scoreColor(v)};color:${scoreInk(v)}">${inSeason ? v : '–'}</div>
-      <div><b>${esc(sp.name)}</b> · ${monthLabel(mKey, true)}<br>Probabilità <b>${scoreWord(inSeason ? v : 0)}</b></div>
+      <div><b>${esc(sp.name)}</b> · ${monthLabel(mKey, true)}<br>Probabilità <b>${scoreWord(inSeason ? v : 0)}</b>
+        ${m && inSeason ? `<br><span class="rel-badge ${RELIABILITY[m.rel].cls}">affidabilità ${RELIABILITY[m.rel].label}</span>` : ''}</div>
     </section>
     <div class="btn-row">
       <a class="btn primary" href="https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(5)},${lon.toFixed(5)}" target="_blank" rel="noopener">🧭 Portami qui</a>
-      <button class="btn" id="cell-comune">Meteo e dettagli del comune</button>
     </div>
-    ${inSeason ? `<h3>Perché</h3><ul class="why">
+    ${inSeason ? `<h3 class="sheet-section">Questa zona <small class="muted">(circa 1 km)</small></h3><ul class="why">
       ${row(cls(alt, 0.6, 0.3), 'Quota', `quota adatta sul ${pct(alt)} della zona (ideale ${sp.altitude.optLo}–${sp.altitude.optHi} m)`, alt)}
       ${row(cls(cover, 0.6, 0.3), 'Bosco', hosts.length ? 'adatti alla specie: ' + hosts.map(([c, f]) => `${CLC_LABEL[c] ?? c} ${pct(f)}`).join(', ') : 'nessun bosco adatto alla specie in questa zona', cover)}
       ${row(cls(soil, 0.6, 0.3), 'Terreno', so ? Object.entries(so).filter(([, f]) => f >= 0.05).map(([c, f]) => { const wt = sp.soilClasses?.[c] ?? 0; return `<span class="soil-${wt >= 0.7 ? 'ok' : wt >= 0.4 ? 'mid' : 'ko'}">${SOIL_LABEL[c] ?? c} ${pct(f)}</span>`; }).join(', ') : 'non disponibile', soil)}
       ${row(cls(topo, 0.85, 0.7), 'Esposizione e acqua', `${ASPECT_TXT(cd.su, cd.no, cd.fl)} · pendenza media ${cd.sl}° · vicino a corsi d'acqua ${pct(cd.wa)}${topoWanted ? `<br><small class="muted">la specie preferisce: ${topoWanted}</small>` : ''}`, topo)}
-      ${row(known ? 'ok' : 'mid', 'Zona tartufigena', known ? '<b class="known">comune con presenza nota</b>' : 'comune non censito come tartufigeno', known ? 1 : 0.75)}
-      ${row(cls(w / 100, 0.6, 0.3), 'Meteo', `pioggia e temperature dei mesi decisivi (cella meteo di circa 25 km): apri il comune per il dettaglio`, w / 100)}
-    </ul>` : `<p class="muted">Fuori stagione in questo mese (stagione: ${sp.seasonMonths.map(x => monthName(x)).join(', ')}).</p>`}
+    </ul>
+    <h3 class="sheet-section">Meteo <small class="muted">(cella di circa 25 km, uguale per tutto il comune) · ${w}%</small></h3>
+    <ul class="why">${weatherRows(m)}</ul>` : `<p class="muted">Fuori stagione in questo mese (stagione: ${sp.seasonMonths.map(x => monthName(x)).join(', ')}).</p>`}
+    <h3 class="sheet-section">Comune di ${esc(d.name)} <small class="muted">${d.prov} · ${d.region} · quota ${d.elev.min}–${d.elev.max} m</small></h3>
+    <ul class="why">${row(known ? 'ok' : 'mid', 'Zona tartufigena', known ? '<b class="known">comune con presenza nota di questa specie</b>' : 'comune non censito come tartufigeno per questa specie: il punteggio è ridotto del 25%', known ? 1 : 0.75)}</ul>
     ${reservedNote(istat)}
+    ${bestZonesHtml(istat, d.name, k)}
+    <h3>Questo mese, per specie <small class="muted">(punteggio del comune)</small></h3>
+    <div class="minis">${speciesMinis(d, sp, mKey)}</div>
+    <h3>Pioggia mensile <small class="muted">(cella meteo di circa 25 km)</small></h3>
+    ${rainChart(d, mKey)}
+    <p class="muted small"><b>Habitat ${esc(sp.name.toLowerCase())}:</b> ${esc(sp.hosts)}. Suolo: ${esc(sp.soil)}.</p>
     <p class="muted small">Coordinate centro zona: ${lat.toFixed(5)}, ${lon.toFixed(5)}</p>`;
-  $('#cell-comune').addEventListener('click', () => { selectedCell = null; map.setFilter('cells-sel', ['==', ['get', 'k'], -1]); selectComune(istat); });
+  bindSheet(body);
 }
 
 /** Le zone migliori di un comune (per la scheda del comune). */
@@ -650,22 +659,9 @@ async function renderSheet(id: string) {
   const m = sd?.months[mKey];
   const h = sd.habitat;
 
-  const others = species.map(s => {
-    const v = d.species[s.id]?.months[mKey]?.s;
-    return `<button class="mini${s.id === sp.id ? ' on' : ''}" data-sp="${s.id}" style="--c:${s.color}"><i></i><span>${esc(s.name.replace('Tartufo ', ''))}</span>
-      <b style="--b:${scoreColor(v ?? 0)};color:${scoreInk(v ?? 0)}">${v ?? '–'}</b></button>`;
-  }).join('');
-
+  const others = speciesMinis(d, sp, mKey);
   const hc = cls(h.score, 0.5, 0.25);
-  const windows = m
-    ? m.win.map(w => {
-        const c = cls(w.sc, 0.6, 0.3);
-        return `<li class="${c}"><span class="ico" aria-hidden="true">${ico(c)}</span>
-          <div><b>${esc(w.l)}</b> <small>${esc(w.p)}</small><br>${esc(w.t)}
-          <small class="src src-${w.src}">${SOURCE_LABEL[w.src]}</small></div>
-          <span class="pct">${Math.round(w.sc * 100)}%</span></li>`;
-      }).join('')
-    : '';
+  const windows = weatherRows(m);
 
   body.innerHTML = `
     <header class="sheet-head">
@@ -696,7 +692,34 @@ async function renderSheet(id: string) {
     <h3>Pioggia mensile <small class="muted">(cella meteo di circa 25 km)</small></h3>
     ${rainChart(d, mKey)}
     <p class="muted small"><b>Habitat ${esc(sp.name.toLowerCase())}:</b> ${esc(sp.hosts)}. Suolo: ${esc(sp.soil)}.</p>`;
+  bindSheet(body);
+}
 
+type MonthDetail = ComuneDetail['species'][string]['months'][string];
+
+/** Righe del Perché con le finestre meteo decisive del mese. */
+function weatherRows(m: MonthDetail | undefined): string {
+  return m
+    ? m.win.map(w => {
+        const c = cls(w.sc, 0.6, 0.3);
+        return `<li class="${c}"><span class="ico" aria-hidden="true">${ico(c)}</span>
+          <div><b>${esc(w.l)}</b> <small>${esc(w.p)}</small><br>${esc(w.t)}
+          <small class="src src-${w.src}">${SOURCE_LABEL[w.src]}</small></div>
+          <span class="pct">${Math.round(w.sc * 100)}%</span></li>`;
+      }).join('')
+    : '';
+}
+
+/** Pulsanti delle specie con il punteggio del comune nel mese. */
+function speciesMinis(d: ComuneDetail, sp: Species, mKey: string): string {
+  return species.map(s => {
+    const v = d.species[s.id]?.months[mKey]?.s;
+    return `<button class="mini${s.id === sp.id ? ' on' : ''}" data-sp="${s.id}" style="--c:${s.color}"><i></i><span>${esc(s.name.replace('Tartufo ', ''))}</span>
+      <b style="--b:${scoreColor(v ?? 0)};color:${scoreInk(v ?? 0)}">${v ?? '–'}</b></button>`;
+  }).join('');
+}
+
+function bindSheet(body: HTMLElement) {
   body.querySelectorAll<HTMLButtonElement>('.zone-btn').forEach(b =>
     b.addEventListener('click', () => selectCell(Number(b.dataset.k), true)));
   body.querySelectorAll<HTMLButtonElement>('.mini').forEach(b =>
@@ -734,10 +757,10 @@ function habitatRows(d: ComuneDetail, sp: Species, h: ComuneDetail['species'][st
     <li class="${sc}"><span class="ico">${ico(sc)}</span><div><b>Terreno</b><br>${soil}</div><span class="pct">${pct(h.soil)}</span></li>`;
 }
 
-function bestZonesHtml(istat: string, name: string): string {
+function bestZonesHtml(istat: string, name: string, current: number | null = null): string {
   const best = bestCellsOf(istat, 5);
   if (!best.length || !grid) return '';
-  return `<h3>Le zone migliori del comune</h3><ul class="zones">${best.map(b => `<li><button class="zone-btn" data-k="${b.k}">
+  return `<h3>Le zone migliori del comune</h3><ul class="zones">${best.map(b => `<li><button class="zone-btn${b.k === current ? ' current' : ''}" data-k="${b.k}">
     <span>${esc(cellName(grid!, b.k, name))}</span><b style="--b:${scoreColor(b.v)};color:${scoreInk(b.v)}">${b.v}</b></button></li>`).join('')}</ul>`;
 }
 
@@ -755,6 +778,10 @@ function renderInfo() {
   $('#species-info').innerHTML = species.map(s => `<details><summary><i class="dot" style="--c:${s.color}"></i>${esc(s.name)} <small><i>${esc(s.latin)}</i></small></summary>
     <p><b>Stagione:</b> ${esc(s.seasonNote)}</p><p><b>Piante simbionti:</b> ${esc(s.hosts)}</p>
     <p><b>Suolo:</b> ${esc(s.soil)}</p><p><b>Quota ideale:</b> ${s.altitude.optLo}–${s.altitude.optHi} m</p>
+    ${s.exposure ? `<p><b>☀️ Esposizione e ambiente:</b> ${esc(s.exposure)}</p>` : ''}
+    ${s.where ? `<p><b>🔎 Dove cercarlo:</b> ${esc(s.where)}</p>` : ''}
+    ${s.look ? `<p><b>👃 Come riconoscerlo:</b> ${esc(s.look)}</p>` : ''}
+    ${s.tips ? `<p><b>💡 Consigli:</b> ${esc(s.tips)}</p>` : ''}
     <p><b>Cosa guarda il punteggio:</b></p><ul>${s.windows.map(w => `<li>${esc(w.label)}</li>`).join('')}</ul></details>`).join('');
   $('#sources').innerHTML = meta.sources.map(s => `<li>${esc(s)}</li>`).join('');
 }

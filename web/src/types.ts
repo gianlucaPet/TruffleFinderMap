@@ -20,6 +20,10 @@ export interface Species {
   seasonNote: string;
   hosts: string;
   soil: string;
+  exposure?: string;
+  where?: string;
+  look?: string;
+  tips?: string;
   altitude: Range4;
   hostClasses: Record<string, number>;
   soilClasses?: Record<string, number>;
