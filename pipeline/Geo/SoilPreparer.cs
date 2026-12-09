@@ -20,9 +20,24 @@ public sealed class SoilPreparer(Action<string> log)
     private LithologyMap _map = null!;
     private readonly ConcurrentDictionary<string, double> _unclassified = new();
 
-    public void Run(Paths paths)
+    /// <summary>Carica la tabella delle parole chiave (lithology_map.json).</summary>
+    public SoilPreparer Load(Paths paths)
     {
         _map = JsonSerializer.Deserialize<LithologyMap>(File.ReadAllText(Path.Combine(paths.StaticDir, "lithology_map.json")), Json.Options)!;
+        return this;
+    }
+
+    /// <summary>Testo del substrato per le unità del DB Pedologico toscano.</summary>
+    public static string Substrate(string s)
+    {
+        int i = s.IndexOf("substrat", StringComparison.OrdinalIgnoreCase);
+        if (i < 0) i = s.IndexOf("litologia", StringComparison.OrdinalIgnoreCase);
+        return i >= 0 ? s[i..] : s;
+    }
+
+    public void Run(Paths paths)
+    {
+        Load(paths);
         var dir = Path.Combine(paths.CacheDir, "soil");
         var geoms = ComuniPreparer.LoadGeometries(paths);
         var comuni = Json.Read<List<Comune>>(paths.ComuniFile);
@@ -149,7 +164,7 @@ public sealed class SoilPreparer(Action<string> log)
         return Math.Abs(total);
     }
 
-    private static Dictionary<string, string> ReadTsv(string path) =>
+    public static Dictionary<string, string> ReadTsv(string path) =>
         File.ReadLines(path, Encoding.UTF8).Skip(1)
             .Select(l => l.Split('\t'))
             .Where(p => p.Length >= 2)

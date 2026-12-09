@@ -36,6 +36,7 @@ public sealed record Species(
     Range4 Altitude,
     Dictionary<string, double> HostClasses,
     Dictionary<string, double>? SoilClasses,
+    Dictionary<string, double>? Topo,
     WeatherWindow[] Windows);
 
 public sealed record SpeciesFile(List<Species> Species);
@@ -101,4 +102,36 @@ public static class Json
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, JsonSerializer.Serialize(value, Compact));
     }
+}
+
+/// <summary>Griglia di celle (~1 km) con le caratteristiche fisse del territorio, preparata dal comando 'grid'.</summary>
+public sealed class GridFile
+{
+    public double Lon0 { get; init; }
+    public double Lat0 { get; init; }
+    public double Dlon { get; init; }
+    public double Dlat { get; init; }
+    public List<string> Localities { get; init; } = [];
+    public List<GridCell> Cells { get; init; } = [];
+}
+
+public sealed class GridCell
+{
+    public int I { get; init; }
+    public int J { get; init; }
+    /// <summary>Comune (codice ISTAT) che contiene il centro della cella.</summary>
+    public required string C { get; init; }
+    /// <summary>Quota: 10°, 50° e 90° percentile (m).</summary>
+    public double[] E { get; init; } = [];
+    /// <summary>Pendenza media (gradi).</summary>
+    public double Sl { get; init; }
+    /// <summary>Quota di superficie esposta a sud (SE–SO), a nord (NO–NE), quasi piana, vicina a corsi d'acqua.</summary>
+    public double Su { get; init; }
+    public double No { get; init; }
+    public double Fl { get; init; }
+    public double Wa { get; init; }
+    public Dictionary<string, double>? Lc { get; init; }
+    public Dictionary<string, double>? So { get; init; }
+    /// <summary>Indice della località abitata più vicina in GridFile.Localities (-1 = nessuna entro 6 km).</summary>
+    public int Loc { get; init; } = -1;
 }

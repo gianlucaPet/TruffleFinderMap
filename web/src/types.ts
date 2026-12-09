@@ -23,6 +23,7 @@ export interface Species {
   altitude: Range4;
   hostClasses: Record<string, number>;
   soilClasses?: Record<string, number>;
+  topo?: Record<string, number>;
   windows: { label: string }[];
 }
 

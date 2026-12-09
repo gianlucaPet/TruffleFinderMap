@@ -27,6 +27,10 @@ public sealed class LandCoverPreparer(HttpClient http, Action<string> log)
         ["24"] = new() { ["242"] = 0.5, ["243"] = 0.5 },
     };
 
+    /// <summary>Distribuzione di classi di 3° livello per un codice di 2° livello della carta delle Marche.</summary>
+    public static IReadOnlyDictionary<string, double> MarcheClasses(string l2) =>
+        MarcheLevel2.TryGetValue(l2, out var m) ? m : new Dictionary<string, double> { [l2 + "0"] = 1 };
+
     public async Task RunAsync(Paths paths)
     {
         var dir = Path.Combine(paths.CacheDir, "landcover");

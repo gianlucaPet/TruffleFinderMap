@@ -1,0 +1,62 @@
+import { getJson } from './util';
+
+export interface GridMeta {
+  lon0: number; lat0: number; dlon: number; dlat: number; n: number;
+  i: Int16Array; j: Int16Array; c: Uint16Array; w: Uint8Array; loc: Uint16Array;
+  comuni: string[]; names: string[];
+}
+
+export interface GridSpecies { h: Uint8Array; weather: Record<string, number[]>; wcells: string[] }
+
+export interface CellDetail { k: number; e: number[]; sl: number; su: number; no: number; fl: number; wa: number; lc: Record<string, number> | null; so: Record<string, number> | null }
+
+function bytes(b64: string): Uint8Array {
+  const s = atob(b64);
+  const a = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+  return a;
+}
+
+export async function loadGrid(): Promise<GridMeta> {
+  const r = await getJson<{ lon0: number; lat0: number; dlon: number; dlat: number; n: number; i: string; j: string; c: string; w: string; loc: string; comuni: string[]; names: string[] }>('data/grid/cells.json');
+  return {
+    ...r,
+    i: new Int16Array(bytes(r.i).buffer), j: new Int16Array(bytes(r.j).buffer),
+    c: new Uint16Array(bytes(r.c).buffer), w: bytes(r.w), loc: new Uint16Array(bytes(r.loc).buffer),
+  };
+}
+
+export async function loadGridSpecies(id: string): Promise<GridSpecies> {
+  const r = await getJson<{ h: string; weather: Record<string, number[]>; wcells: string[] }>(`data/grid/${id}.json`);
+  return { h: bytes(r.h), weather: r.weather, wcells: r.wcells };
+}
+
+/** Rettangolo della cella k (lon/lat). */
+export function cellBounds(g: GridMeta, k: number): [number, number, number, number] {
+  const w = g.lon0 + g.i[k] * g.dlon, s = g.lat0 + g.j[k] * g.dlat;
+  return [w, s, w + g.dlon, s + g.dlat];
+}
+
+export function cellsGeoJson(g: GridMeta): GeoJSON.FeatureCollection {
+  const features: GeoJSON.Feature[] = new Array(g.n);
+  for (let k = 0; k < g.n; k++) {
+    const [w, s, e, n] = cellBounds(g, k);
+    features[k] = { type: 'Feature', id: k, properties: { k }, geometry: { type: 'Polygon', coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] } };
+  }
+  return { type: 'FeatureCollection', features };
+}
+
+/** Punteggio 0–100 della cella k nel mese idx: habitat × meteo della sua cella meteo. */
+export function cellScore(g: GridMeta, sp: GridSpecies, k: number, idx: number): number {
+  const wk = sp.wcells[g.w[k]];
+  const w = sp.weather[wk]?.[idx] ?? 0;
+  return Math.round((sp.h[k] * w) / 100);
+}
+
+export function cellName(g: GridMeta, k: number, comuneName: string): string {
+  const l = g.loc[k];
+  const loc = l !== 65535 ? g.names[l] : null;
+  return loc && loc.toLowerCase() !== comuneName.toLowerCase() ? `${loc} (${comuneName})` : comuneName;
+}
+
+export const loadCellDetails = (istat: string) => getJson<CellDetail[]>(`data/grid/detail/${istat}.json`);

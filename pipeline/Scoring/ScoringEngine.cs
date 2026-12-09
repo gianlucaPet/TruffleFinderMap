@@ -67,6 +67,42 @@ public static class ScoringEngine
             Math.Round(soil, 3), soilEstimated);
     }
 
+    /// <summary>Saturazioni dei fattori di terreno/esposizione: oltre questa quota della cella il fattore è pieno.</summary>
+    public static readonly IReadOnlyDictionary<string, double> TopoSaturation = new Dictionary<string, double>
+    {
+        ["water"] = 0.3, ["sunny"] = 0.5, ["north"] = 0.5, ["flat"] = 0.5,
+    };
+
+    /// <summary>Fattore 0–1 di esposizione, pendenza e acqua per una cella, secondo i pesi "topo" della specie.</summary>
+    public static double Topo(GridCell g, Species s)
+    {
+        if (s.Topo is null) return 1;
+        double f = 1;
+        foreach (var (k, w) in s.Topo)
+        {
+            double share = k switch { "water" => g.Wa, "sunny" => g.Su, "north" => g.No, "flat" => g.Fl, _ => 1 };
+            f *= 1 - w + w * Math.Clamp(share / TopoSaturation.GetValueOrDefault(k, 0.5), 0, 1);
+        }
+        return f;
+    }
+
+    /// <summary>
+    /// Habitat 0–1 di una cella da ~1 km: come per il comune (quota, bosco, terreno, zona nota)
+    /// ma con i dati della cella, più esposizione/pendenza/acqua. Se alla cella manca un dato si usa quello del comune.
+    /// </summary>
+    public static double CellHabitat(GridCell g, Comune c, Species s)
+    {
+        double alt = g.E.Length == 0 ? 0.5 : g.E.Average(e => Trapezoid(e, s.Altitude));
+        var lc = g.Lc ?? c.LandCover;
+        double cover = lc is null ? DefaultCover
+            : Math.Clamp(s.HostClasses.Sum(h => lc.GetValueOrDefault(h.Key) * h.Value) / FullCoverFraction, 0, 1);
+        var so = g.So ?? c.Soil;
+        double soil = so is null || s.SoilClasses is null ? DefaultSoil
+            : Math.Clamp(so.Sum(x => x.Value * s.SoilClasses.GetValueOrDefault(x.Key)) / FullSoilSuitability, 0, 1);
+        double known = c.IsKnownFor(s.Id) ? 1.0 : 0.75;
+        return alt * (0.25 + 0.75 * cover) * (0.4 + 0.6 * soil) * Topo(g, s) * known;
+    }
+
     public static ScoreResult Score(Comune c, Species s, WeatherSeries w, int year, int month)
     {
         var habitat = Habitat(c, s);

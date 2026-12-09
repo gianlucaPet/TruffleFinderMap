@@ -116,6 +116,22 @@ public class ScoringEngineTests
     }
 
     [Fact]
+    public void Cella_FondovalleVicinoAlTorrente_MeglioPerIlBianco_VersanteAlSole_MeglioPerIlNero()
+    {
+        var c = Comune(300, "*");
+        GridCell Cell(double wa, double su) => new()
+        {
+            C = c.Id, E = [250, 300, 350], Wa = wa, Su = su, No = 0, Fl = 0.2,
+            Lc = new() { ["311"] = 0.6 }, So = new() { ["marnoso"] = 0.5, ["calcareo"] = 0.5 },
+        };
+        var fondovalle = Cell(wa: 0.6, su: 0.1);
+        var versante = Cell(wa: 0.0, su: 0.8);
+
+        Assert.True(ScoringEngine.CellHabitat(fondovalle, c, Sp("magnatum")) > ScoringEngine.CellHabitat(versante, c, Sp("magnatum")));
+        Assert.True(ScoringEngine.CellHabitat(versante, c, Sp("melanosporum")) > ScoringEngine.CellHabitat(fondovalle, c, Sp("melanosporum")));
+    }
+
+    [Fact]
     public void HabitatIdeale_ConMeteoIdeale_ArrivaA100()
     {
         var c = Comune(400, "melanosporum");

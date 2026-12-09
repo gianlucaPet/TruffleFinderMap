@@ -3,6 +3,7 @@ import type { GeoJSONSource, MapGeoJSONFeature } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import { bindChartTips, rainChart } from './chart';
+import { cellBounds, cellName, cellScore, cellsGeoJson, loadCellDetails, loadGrid, loadGridSpecies, type GridMeta, type GridSpecies } from './grid';
 import { addFind, addReserved, deleteFind, deleteReserved, exportAll, findsGeoJson, importAll, loadFinds, loadReserved, parseReserved, reservedGeoJson } from './finds';
 import type { ComuneDetail, ComuneProps, Meta, Reserved, ScoresFile, Species } from './types';
 import { BASE, CLC_LABEL, esc, getJson, monthLabel, monthName, RELIABILITY, SCALE, scoreColor, scoreInk, scoreWord, SOIL_LABEL, SOURCE_LABEL } from './util';
@@ -17,6 +18,8 @@ interface State {
   mode: 'total' | 'meteo';
   basemap: 'topo' | 'sat' | 'osm';
   showReserved: boolean;
+  /** Classifica per comuni o per zone da ~1 km. */
+  rankBy: 'comuni' | 'zone';
   selected: string | null;
 }
 
@@ -32,6 +35,12 @@ let todayIdx = 0;
 let placing: null | 'find' | 'reserved' = null;
 /** Zone riservate condivise, pubblicate in data/reserved.geojson. */
 let sharedReserved: Reserved[] = [];
+/** Griglia da ~1 km (caricata in background) e dati per specie. */
+let grid: GridMeta | null = null;
+const gridSpecies = new Map<string, GridSpecies>();
+let selectedCell: number | null = null;
+/** Da questo zoom in su la mappa mostra le zone da 1 km invece dei comuni. */
+const CELL_ZOOM = 10;
 
 const saved = JSON.parse(localStorage.getItem('tartufomap.state') ?? '{}') as Partial<State>;
 const state: State = {
@@ -43,6 +52,7 @@ const state: State = {
   mode: saved.mode ?? 'total',
   basemap: saved.basemap ?? 'topo',
   showReserved: saved.showReserved ?? true,
+  rankBy: saved.rankBy ?? 'comuni',
   selected: null,
 };
 
@@ -54,6 +64,7 @@ const map = new maplibregl.Map({
   zoom: 7,
   minZoom: 6,
   maxZoom: 18,
+  hash: true,
   attributionControl: { compact: true },
   style: {
     version: 8,
@@ -114,6 +125,7 @@ async function init() {
   addLayers();
   document.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
   await refresh();
+  initGrid();
   renderInfo();
   renderFinds();
   $('#updated').textContent = `Dati aggiornati al ${new Date(meta.generatedAt).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' })}`;
@@ -181,6 +193,10 @@ function addLayers() {
     if (f) { showFindPopup(f, e.lngLat); return; }
     const r = map.queryRenderedFeatures(e.point, { layers: ['reserved-fill'] })[0];
     if (r) { showReservedPopup(r, e.lngLat); return; }
+    if (grid && map.getLayer('cells-fill') && map.getZoom() >= CELL_ZOOM - 0.3) {
+      const cell = map.queryRenderedFeatures(e.point, { layers: ['cells-fill'] })[0];
+      if (cell) { selectCell(Number(cell.properties.k)); return; }
+    }
     const c = map.queryRenderedFeatures(e.point, { layers: ['comuni-fill'] })[0];
     if (c) selectComune(String(c.properties.id));
   });
@@ -218,7 +234,14 @@ function applyBasemap() {
   map.setLayoutProperty('places', 'visibility', v === 'sat' ? 'visible' : 'none');
   const score = ['coalesce', ['feature-state', 'score'], 0];
   // sul satellite il colore è più trasparente per vedere i boschi sotto
-  map.setPaintProperty('comuni-fill', 'fill-opacity', expr(['case', ['>', score, 0], v === 'sat' ? 0.5 : 0.78, 0]));
+  const op = v === 'sat' ? 0.5 : 0.78;
+  const base = ['case', ['>', score, 0], op, 0];
+  // con la griglia caricata, avvicinandosi i comuni lasciano il posto alle zone da 1 km
+  map.setPaintProperty('comuni-fill', 'fill-opacity', expr(grid ? ['interpolate', ['linear'], ['zoom'], CELL_ZOOM - 1, base, CELL_ZOOM, 0] : base));
+  if (map.getLayer('cells-fill')) {
+    const cs = ['coalesce', ['feature-state', 'score'], 0];
+    map.setPaintProperty('cells-fill', 'fill-opacity', expr(['interpolate', ['linear'], ['zoom'], CELL_ZOOM - 1, 0, CELL_ZOOM, ['case', ['>', cs, 0], v === 'sat' ? 0.5 : 0.62, 0]]));
+  }
   map.setPaintProperty('comuni-line', 'line-color', v === 'sat' ? '#fff3d6' : '#5b4a3a');
   map.setPaintProperty('comuni-line', 'line-opacity', v === 'sat' ? 0.8 : 0.55);
   map.setPaintProperty('comuni-sel', 'line-color', v === 'sat' ? '#ffd23f' : '#1f3d2b');
@@ -258,7 +281,7 @@ function buildControls() {
   min.value = String(state.minScore);
   min.addEventListener('input', () => { state.minScore = Number(min.value); $('#min-score-val').textContent = min.value; refresh(); });
   $('#min-score-val').textContent = min.value;
-  document.querySelectorAll<HTMLButtonElement>('.mode-toggle button').forEach(b =>
+  document.querySelectorAll<HTMLButtonElement>('.mode-toggle button[data-mode]').forEach(b =>
     b.addEventListener('click', () => { state.mode = b.dataset.mode as State['mode']; refresh(); }));
   $('#filters-btn').addEventListener('click', () => $('#filters').classList.toggle('open'));
   const basemap = $<HTMLSelectElement>('#basemap');
@@ -272,6 +295,8 @@ function buildControls() {
     b.addEventListener('click', () => showTab(b.dataset.tab!)));
   $('#sheet-close').addEventListener('click', closeSheet);
   $('#search').addEventListener('input', renderRanking);
+  document.querySelectorAll<HTMLButtonElement>('.rank-toggle button').forEach(b =>
+    b.addEventListener('click', () => { state.rankBy = b.dataset.rank as State['rankBy']; saveState(); renderRanking(); }));
   $('#find-here').addEventListener('click', addFindAtMyPosition);
   $('#find-map').addEventListener('click', () => startPlacing('find'));
   $('#res-here').addEventListener('click', () => atMyPosition(openReservedForm));
@@ -354,10 +379,167 @@ async function refresh() {
     banner.hidden = false;
   } else banner.hidden = true;
 
-  document.querySelectorAll<HTMLButtonElement>('.mode-toggle button').forEach(b => b.classList.toggle('on', b.dataset.mode === state.mode));
+  document.querySelectorAll<HTMLButtonElement>('.mode-toggle button[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === state.mode));
   renderLegend();
+  await refreshCells();
   renderRanking();
-  if (state.selected) renderSheet(state.selected);
+  if (selectedCell !== null) renderCellSheet(selectedCell);
+  else if (state.selected) renderSheet(state.selected);
+}
+
+// --- griglia da ~1 km ---
+async function initGrid() {
+  try {
+    grid = await loadGrid();
+  } catch {
+    return; // griglia non ancora pubblicata
+  }
+  const before = 'comuni-line';
+  map.addSource('cells', { type: 'geojson', data: cellsGeoJson(grid) });
+  const cs = ['coalesce', ['feature-state', 'score'], 0];
+  map.addLayer({
+    id: 'cells-fill', type: 'fill', source: 'cells', minzoom: CELL_ZOOM - 1,
+    paint: { 'fill-color': expr(['interpolate', ['linear'], cs, 0, SCALE[0][1], ...SCALE.flat()]), 'fill-opacity': 0 },
+  }, before);
+  map.addLayer({
+    id: 'cells-line', type: 'line', source: 'cells', minzoom: 11.5,
+    paint: { 'line-color': '#5b4a3a', 'line-width': 0.4, 'line-opacity': 0.35 },
+  }, before);
+  map.addLayer({
+    id: 'cells-sel', type: 'line', source: 'cells', filter: ['==', ['get', 'k'], -1],
+    paint: { 'line-color': '#1f3d2b', 'line-width': 3 },
+  });
+  applyBasemap();
+  await refreshCells();
+  renderRanking();
+}
+
+async function currentGridSpecies(): Promise<GridSpecies | null> {
+  if (!grid) return null;
+  const id = state.species;
+  if (!gridSpecies.has(id)) {
+    try { gridSpecies.set(id, await loadGridSpecies(id)); } catch { return null; }
+  }
+  return gridSpecies.get(id)!;
+}
+
+function cellVisible(k: number): boolean {
+  return visible(grid!.comuni[grid!.c[k]]);
+}
+
+async function refreshCells() {
+  const gs = await currentGridSpecies();
+  if (!grid || !gs || !scores || !map.getSource('cells')) return;
+  const idx = scores.months.indexOf(currentMonth());
+  for (let k = 0; k < grid.n; k++) {
+    // in modalità "solo meteo" le zone non aggiungono informazioni: si vedono i comuni
+    const v = state.mode === 'meteo' || idx < 0 ? 0 : cellScore(grid, gs, k, idx);
+    map.setFeatureState({ source: 'cells', id: k }, { score: cellVisible(k) && v >= Math.max(1, state.minScore) ? v : 0 });
+  }
+}
+
+async function selectCell(k: number, fly = false) {
+  if (!grid) return;
+  selectedCell = k;
+  state.selected = grid.comuni[grid.c[k]];
+  map.setFilter('comuni-sel', ['==', ['get', 'id'], '']);
+  map.setFilter('cells-sel', ['==', ['get', 'k'], k]);
+  if (fly) {
+    const [w, s, e, n] = cellBounds(grid, k);
+    map.flyTo({ center: [(w + e) / 2, (s + n) / 2], zoom: Math.max(map.getZoom(), 13) });
+  }
+  await renderCellSheet(k);
+}
+
+const ASPECT_TXT = (su: number, no: number, fl: number) => {
+  const parts = [];
+  if (su >= 0.05) parts.push(`al sole (S) ${Math.round(su * 100)}%`);
+  if (no >= 0.05) parts.push(`all'ombra (N) ${Math.round(no * 100)}%`);
+  if (fl >= 0.05) parts.push(`pianeggiante ${Math.round(fl * 100)}%`);
+  return parts.join(', ') || 'versanti esposti a est/ovest';
+};
+
+/** Fattore esposizione/acqua della specie, come nella pipeline. */
+function topoFactor(sp: Species, d: { su: number; no: number; fl: number; wa: number }): number {
+  const sat: Record<string, number> = { water: 0.3, sunny: 0.5, north: 0.5, flat: 0.5 };
+  const share: Record<string, number> = { water: d.wa, sunny: d.su, north: d.no, flat: d.fl };
+  let f = 1;
+  for (const [k, w] of Object.entries(sp.topo ?? {})) f *= 1 - w + w * Math.min(1, share[k] / (sat[k] ?? 0.5));
+  return f;
+}
+
+function trapezoid(v: number, r: Species['altitude']): number {
+  if (v <= r.min || v >= r.max) return 0;
+  if (v < r.optLo) return (v - r.min) / (r.optLo - r.min);
+  if (v > r.optHi) return (r.max - v) / (r.max - r.optHi);
+  return 1;
+}
+
+async function renderCellSheet(k: number) {
+  if (!grid) return;
+  $('#sheet').classList.add('open');
+  const body = $('#sheet-body');
+  body.innerHTML = '<p class="muted">Carico…</p>';
+  const istat = grid.comuni[grid.c[k]];
+  const [details, d, gs] = await Promise.all([loadCellDetails(istat), getJson<ComuneDetail>(`data/detail/${istat}.json`), currentGridSpecies()]);
+  if (selectedCell !== k || !gs || !scores) return;
+  const cd = details.find(x => x.k === k)!;
+  const sp = currentSpecies();
+  const mKey = currentMonth();
+  const idx = scores.months.indexOf(mKey);
+  const v = idx >= 0 ? cellScore(grid, gs, k, idx) : 0;
+  const w = gs.weather[gs.wcells[grid.w[k]]]?.[idx] ?? 0;
+  const inSeason = sp.seasonMonths.includes(Number(mKey.slice(5)));
+  const [cw, cs2, ce, cn] = cellBounds(grid, k);
+  const lat = (cs2 + cn) / 2, lon = (cw + ce) / 2;
+  const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+  const alt = cd.e.reduce((a, e) => a + trapezoid(e, sp.altitude), 0) / cd.e.length;
+  const lc = cd.lc ?? d.landCover ?? null;
+  const cover = lc ? Math.min(1, Object.entries(sp.hostClasses).reduce((a, [c, wt]) => a + (lc[c] ?? 0) * wt, 0) / 0.35) : 0.6;
+  const so = cd.so ?? d.soil ?? null;
+  const soil = so && sp.soilClasses ? Math.min(1, Object.entries(so).reduce((a, [c, f]) => a + f * (sp.soilClasses![c] ?? 0), 0) / 0.75) : 0.7;
+  const topo = topoFactor(sp, cd);
+  const known = scores.known.includes(istat);
+  const hosts = lc ? Object.entries(sp.hostClasses).map(([c]) => [c, lc[c] ?? 0] as const).filter(([, f]) => f >= 0.02).sort((a, b) => b[1] - a[1]) : [];
+  const row = (c: string, title: string, txt: string, val: number) => `<li class="${c}"><span class="ico">${ico(c)}</span><div><b>${title}</b><br>${txt}</div><span class="pct">${pct(val)}</span></li>`;
+  const topoWanted = Object.keys(sp.topo ?? {}).map(t => ({ water: 'vicino a fossi e torrenti', sunny: 'versanti al sole', north: 'versanti freschi a nord', flat: 'zone pianeggianti' })[t]).filter(Boolean).join(', ');
+
+  body.innerHTML = `
+    <header class="sheet-head">
+      <h2>Zona ${esc(cellName(grid, k, d.name))}</h2>
+      <p class="muted">cella di circa 1 km · comune di ${esc(d.name)} (${d.prov}) · quota ${cd.e[0]}–${cd.e[2]} m</p>
+    </header>
+    <section class="score-box">
+      <div class="big" style="--c:${scoreColor(v)};color:${scoreInk(v)}">${inSeason ? v : '–'}</div>
+      <div><b>${esc(sp.name)}</b> · ${monthLabel(mKey, true)}<br>Probabilità <b>${scoreWord(inSeason ? v : 0)}</b></div>
+    </section>
+    <div class="btn-row">
+      <a class="btn primary" href="https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(5)},${lon.toFixed(5)}" target="_blank" rel="noopener">🧭 Portami qui</a>
+      <button class="btn" id="cell-comune">Meteo e dettagli del comune</button>
+    </div>
+    ${inSeason ? `<h3>Perché</h3><ul class="why">
+      ${row(cls(alt, 0.6, 0.3), 'Quota', `quota adatta sul ${pct(alt)} della zona (ideale ${sp.altitude.optLo}–${sp.altitude.optHi} m)`, alt)}
+      ${row(cls(cover, 0.6, 0.3), 'Bosco', hosts.length ? 'adatti alla specie: ' + hosts.map(([c, f]) => `${CLC_LABEL[c] ?? c} ${pct(f)}`).join(', ') : 'nessun bosco adatto alla specie in questa zona', cover)}
+      ${row(cls(soil, 0.6, 0.3), 'Terreno', so ? Object.entries(so).filter(([, f]) => f >= 0.05).map(([c, f]) => { const wt = sp.soilClasses?.[c] ?? 0; return `<span class="soil-${wt >= 0.7 ? 'ok' : wt >= 0.4 ? 'mid' : 'ko'}">${SOIL_LABEL[c] ?? c} ${pct(f)}</span>`; }).join(', ') : 'non disponibile', soil)}
+      ${row(cls(topo, 0.85, 0.7), 'Esposizione e acqua', `${ASPECT_TXT(cd.su, cd.no, cd.fl)} · pendenza media ${cd.sl}° · vicino a corsi d'acqua ${pct(cd.wa)}${topoWanted ? `<br><small class="muted">la specie preferisce: ${topoWanted}</small>` : ''}`, topo)}
+      ${row(known ? 'ok' : 'mid', 'Zona tartufigena', known ? '<b class="known">comune con presenza nota</b>' : 'comune non censito come tartufigeno', known ? 1 : 0.75)}
+      ${row(cls(w / 100, 0.6, 0.3), 'Meteo', `pioggia e temperature dei mesi decisivi (cella meteo di circa 25 km): apri il comune per il dettaglio`, w / 100)}
+    </ul>` : `<p class="muted">Fuori stagione in questo mese (stagione: ${sp.seasonMonths.map(x => monthName(x)).join(', ')}).</p>`}
+    ${reservedNote(istat)}
+    <p class="muted small">Coordinate centro zona: ${lat.toFixed(5)}, ${lon.toFixed(5)}</p>`;
+  $('#cell-comune').addEventListener('click', () => { selectedCell = null; map.setFilter('cells-sel', ['==', ['get', 'k'], -1]); selectComune(istat); });
+}
+
+/** Le zone migliori di un comune (per la scheda del comune). */
+function bestCellsOf(istat: string, n: number): { k: number; v: number }[] {
+  const gs = gridSpecies.get(state.species);
+  if (!grid || !gs || !scores) return [];
+  const idx = scores.months.indexOf(currentMonth());
+  const ci = grid.comuni.indexOf(istat);
+  const out: { k: number; v: number }[] = [];
+  for (let k = 0; k < grid.n; k++) if (grid.c[k] === ci) out.push({ k, v: cellScore(grid, gs, k, idx) });
+  return out.sort((a, b) => b.v - a.v).slice(0, n).filter(x => x.v > 0);
 }
 
 function valueOf(id: string, idx: number): number {
@@ -373,6 +555,9 @@ function renderLegend() {
 
 function renderRanking() {
   if (!scores) return;
+  document.querySelectorAll<HTMLButtonElement>('.rank-toggle button').forEach(b => b.classList.toggle('on', b.dataset.rank === state.rankBy));
+  (document.querySelector('.rank-toggle') as HTMLElement | null)?.toggleAttribute('hidden', !grid || state.mode === 'meteo');
+  if (state.rankBy === 'zone' && grid && state.mode !== 'meteo' && gridSpecies.has(state.species)) { renderZoneRanking(); return; }
   const q = $<HTMLInputElement>('#search').value.trim().toLowerCase();
   const idx = scores.months.indexOf(currentMonth());
   const rows = comuni.features
@@ -400,7 +585,39 @@ function renderRanking() {
     li.addEventListener('click', () => { showTab('map'); selectComune(li.dataset.id!, true); }));
 }
 
+function renderZoneRanking() {
+  const gs = gridSpecies.get(state.species)!;
+  const g = grid!;
+  const q = $<HTMLInputElement>('#search').value.trim().toLowerCase();
+  const idx = scores!.months.indexOf(currentMonth());
+  const nameOf = (k: number) => comuneById.get(g.comuni[g.c[k]])?.name ?? '';
+  const rows: { k: number; v: number }[] = [];
+  for (let k = 0; k < g.n; k++) {
+    if (!cellVisible(k)) continue;
+    if (q && !nameOf(k).toLowerCase().includes(q) && !(g.loc[k] !== 65535 && g.names[g.loc[k]].toLowerCase().includes(q))) continue;
+    const v = cellScore(g, gs, k, idx);
+    if (v > 0) rows.push({ k, v });
+  }
+  rows.sort((a, b) => b.v - a.v);
+  const top = rows.slice(0, q ? 100 : 50);
+  const sp = currentSpecies();
+  $('#ranking-title').textContent = `${sp.name} · ${monthLabel(currentMonth(), true)}`;
+  $('#ranking-sub').innerHTML = 'Le zone di circa 1 km con la probabilità più alta (quota, bosco, terreno, esposizione e acqua della zona × meteo).';
+  $('#ranking').innerHTML = top.length
+    ? top.map((r, i) => {
+        const p = comuneById.get(g.comuni[g.c[r.k]])!;
+        return `<li data-k="${r.k}" tabindex="0"><span class="rank">${i + 1}</span>
+          <span class="name">${esc(cellName(g, r.k, p.name))} <small>${p.prov} · ${p.region}</small></span>
+          <span class="score" style="--c:${scoreColor(r.v)};color:${scoreInk(r.v)}">${r.v}</span></li>`;
+      }).join('')
+    : '<li class="empty">Nessuna zona con questi filtri (o fuori stagione).</li>';
+  $('#ranking').querySelectorAll<HTMLLIElement>('li[data-k]').forEach(li =>
+    li.addEventListener('click', () => { showTab('map'); selectCell(Number(li.dataset.k), true); }));
+}
+
 async function selectComune(id: string, fly = false) {
+  selectedCell = null;
+  if (map.getLayer('cells-sel')) map.setFilter('cells-sel', ['==', ['get', 'k'], -1]);
   state.selected = id;
   map.setFilter('comuni-sel', ['==', ['get', 'id'], id]);
   await renderSheet(id);
@@ -412,6 +629,8 @@ async function selectComune(id: string, fly = false) {
 
 function closeSheet() {
   state.selected = null;
+  selectedCell = null;
+  if (map.getLayer('cells-sel')) map.setFilter('cells-sel', ['==', ['get', 'k'], -1]);
   map.setFilter('comuni-sel', ['==', ['get', 'id'], '']);
   $('#sheet').classList.remove('open');
 }
@@ -471,12 +690,15 @@ async function renderSheet(id: string) {
       ${windows}
     </ul>` : `<p class="muted">Fuori stagione in questo mese (stagione: ${sp.seasonMonths.map(x => monthName(x)).join(', ')}).</p>`}
     ${reservedNote(id)}
+    ${bestZonesHtml(id, d.name)}
     <h3>Questo mese, per specie</h3>
     <div class="minis">${others}</div>
     <h3>Pioggia mensile <small class="muted">(cella meteo di circa 25 km)</small></h3>
     ${rainChart(d, mKey)}
     <p class="muted small"><b>Habitat ${esc(sp.name.toLowerCase())}:</b> ${esc(sp.hosts)}. Suolo: ${esc(sp.soil)}.</p>`;
 
+  body.querySelectorAll<HTMLButtonElement>('.zone-btn').forEach(b =>
+    b.addEventListener('click', () => selectCell(Number(b.dataset.k), true)));
   body.querySelectorAll<HTMLButtonElement>('.mini').forEach(b =>
     b.addEventListener('click', () => { state.species = b.dataset.sp!; refresh(); }));
   bindChartTips(body);
@@ -510,6 +732,13 @@ function habitatRows(d: ComuneDetail, sp: Species, h: ComuneDetail['species'][st
   const sc = cls(h.soil, 0.6, 0.3);
   return `<li class="${cc}"><span class="ico">${ico(cc)}</span><div><b>Bosco</b><br>${cover}</div><span class="pct">${pct(h.cover)}</span></li>
     <li class="${sc}"><span class="ico">${ico(sc)}</span><div><b>Terreno</b><br>${soil}</div><span class="pct">${pct(h.soil)}</span></li>`;
+}
+
+function bestZonesHtml(istat: string, name: string): string {
+  const best = bestCellsOf(istat, 5);
+  if (!best.length || !grid) return '';
+  return `<h3>Le zone migliori del comune</h3><ul class="zones">${best.map(b => `<li><button class="zone-btn" data-k="${b.k}">
+    <span>${esc(cellName(grid!, b.k, name))}</span><b style="--b:${scoreColor(b.v)};color:${scoreInk(b.v)}">${b.v}</b></button></li>`).join('')}</ul>`;
 }
 
 function showTab(tab: string) {

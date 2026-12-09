@@ -9,6 +9,7 @@ using TartufoMap.Pipeline.Sources;
 //   dotnet run --project pipeline -- prepare        prepara i comuni (confini, quote) — una volta
 //   dotnet run --project pipeline -- landcover      copertura del suolo per comune (carte regionali) — una volta
 //   dotnet run --project pipeline -- soil           terreno per comune (carte geologiche/pedologiche) — una volta
+//   dotnet run --project pipeline -- grid           griglia di celle ~1 km con terreno, bosco, esposizione, acqua — una volta
 //   dotnet run --project pipeline -- run            aggiornamento giornaliero (meteo + punteggi + JSON)
 // Opzioni: --wait (aspetta se si supera il limite orario Open-Meteo), --today=AAAA-MM-GG, --root=cartella
 
@@ -33,6 +34,10 @@ switch (command)
 
     case "landcover":
         await new LandCoverPreparer(http, Log).RunAsync(paths);
+        break;
+
+    case "grid":
+        await new GridPreparer(Log).RunAsync(paths);
         break;
 
     case "soil":

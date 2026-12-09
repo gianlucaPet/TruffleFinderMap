@@ -120,6 +120,8 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
             });
         }
 
+        WriteGrid(comuni, species, weatherByCell, months, cellOf);
+
         File.Copy(paths.SpeciesFile, Path.Combine(paths.WebDataDir, "species.json"), overwrite: true);
         Json.Write(Path.Combine(paths.WebDataDir, "meta.json"), new
         {
@@ -141,6 +143,66 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
             },
         });
         log($"Scritti i dati per {comuni.Count} comuni, {species.Count} specie, {months.Count} mesi in {paths.WebDataDir}");
+    }
+
+    /// <summary>
+    /// Griglia da ~1 km (se grid.json esiste): celle, habitat per specie (0–100), punteggio meteo per cella meteo e mese,
+    /// dettaglio delle celle per comune. Il punteggio di una cella = habitat × meteo / 100, calcolato nell'app.
+    /// </summary>
+    private void WriteGrid(List<Comune> comuni, List<Species> species, Dictionary<string, WeatherSeries> weatherByCell,
+        List<DateOnly> months, Dictionary<string, string> cellOf)
+    {
+        var gridFile = Path.Combine(paths.StaticDir, "grid.json");
+        if (!File.Exists(gridFile)) { log("grid.json assente: niente griglia da 1 km (esegui 'grid')."); return; }
+        var grid = Json.Read<GridFile>(gridFile);
+        var dir = Path.Combine(paths.WebDataDir, "grid");
+        Directory.CreateDirectory(Path.Combine(dir, "detail"));
+        var byId = comuni.ToDictionary(c => c.Id);
+        var comuneIds = comuni.Select(c => c.Id).ToList();
+        var comuneIdx = comuneIds.Select((id, k) => (id, k)).ToDictionary(x => x.id, x => x.k);
+        var cells = grid.Cells.Where(g => byId.ContainsKey(g.C)).ToList();
+
+        // cella meteo di ogni cella della griglia (se non c'è, quella del comune)
+        var wKeys = new List<string>();
+        var wIdx = new Dictionary<string, int>();
+        int WeatherOf(GridCell g)
+        {
+            var key = WeatherStore.CellKey(grid.Lat0 + (g.J + 0.5) * grid.Dlat, grid.Lon0 + (g.I + 0.5) * grid.Dlon, WeatherStore.FineStep);
+            if (!weatherByCell.ContainsKey(key)) key = cellOf[g.C];
+            if (!wIdx.TryGetValue(key, out var k)) { k = wKeys.Count; wKeys.Add(key); wIdx[key] = k; }
+            return k;
+        }
+        var w = cells.Select(WeatherOf).ToArray();
+
+        static string B64<T>(T[] a) where T : struct => Convert.ToBase64String(System.Runtime.InteropServices.MemoryMarshal.AsBytes(a.AsSpan()));
+        Json.Write(Path.Combine(dir, "cells.json"), new
+        {
+            lon0 = grid.Lon0, lat0 = grid.Lat0, dlon = grid.Dlon, dlat = grid.Dlat,
+            n = cells.Count,
+            i = B64(cells.Select(g => (short)g.I).ToArray()),
+            j = B64(cells.Select(g => (short)g.J).ToArray()),
+            c = B64(cells.Select(g => (ushort)comuneIdx[g.C]).ToArray()),
+            w = B64(w.Select(x => (byte)x).ToArray()),
+            loc = B64(cells.Select(g => (ushort)(g.Loc < 0 ? ushort.MaxValue : g.Loc)).ToArray()),
+            comuni = comuneIds,
+            names = grid.Localities,
+        });
+
+        var any = comuni[0];
+        foreach (var s in species)
+        {
+            var hab = cells.Select(g => (byte)Math.Round(100 * ScoringEngine.CellHabitat(g, byId[g.C], s))).ToArray();
+            var weather = wKeys.ToDictionary(k => k, k => months
+                .Select(m => (int)Math.Round(100 * ScoringEngine.Score(any, s, weatherByCell[k], m.Year, m.Month).Weather)).ToArray());
+            Json.Write(Path.Combine(dir, $"{s.Id}.json"), new { h = B64(hab), weather, wcells = wKeys });
+        }
+
+        foreach (var grp in cells.Select((g, k) => (g, k)).GroupBy(x => x.g.C))
+            Json.Write(Path.Combine(dir, "detail", $"{grp.Key}.json"), grp.Select(x => new
+            {
+                k = x.k, e = x.g.E, sl = x.g.Sl, su = x.g.Su, no = x.g.No, fl = x.g.Fl, wa = x.g.Wa, lc = x.g.Lc, so = x.g.So,
+            }));
+        log($"Griglia: {cells.Count} celle, {wKeys.Count} celle meteo");
     }
 
     private static string SourceCode(DataSource s) => s switch

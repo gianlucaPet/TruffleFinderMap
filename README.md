@@ -19,14 +19,20 @@ pipeline/ (.NET 10)  ── ogni notte ──►  web/public/data/*.json  ──
    - Marche: Carta geologica 1:10.000.
 
    La classificazione usa le parole chiave di `pipeline/Data/Static/lithology_map.json`; il comando elenca le unità non riconosciute. I dati grezzi restano in `pipeline/.cache/landcover` e `pipeline/.cache/soil`; i risultati vanno in `comuni.json`, che è versionato, quindi la CI non li riscarica.
-4. **Meteo** (`run`, ogni giorno) da [Open-Meteo](https://open-meteo.com/):
+4. **Zone da circa 1 km** (`grid`, una volta): circa 40.000 celle (0,0125° × 0,009°) dentro i comuni. Per ogni cella si calcolano:
+   - quota (10°, 50° e 90° percentile), pendenza media, esposizione (quota al sole S, a nord, pianeggiante) e vicinanza ai corsi d'acqua. Vengono dal DEM Terrarium z10 (circa 110 m); il reticolo idrografico è ricavato dal deflusso (priority-flood + D8, bacino ≥ 2 km², fascia di circa 110 m);
+   - uso del suolo e terreno, da raster a 100 m ottenuti dalle stesse carte regionali. Per la Toscana servono anche le geometrie: il WFS viene riscaricato a pagine, circa 15 minuti;
+   - la località abitata più vicina (GeoNames).
+
+   Il risultato è `pipeline/Data/Static/grid.json`. Il punteggio di una cella è habitat della cella × meteo, con il fattore `topo` di `species.json` (es. bianco: vicino all'acqua; nero: versanti al sole). L'app mostra le celle da zoom 10 in su, nella classifica "Zone di 1 km" e come "zone migliori" nella scheda del comune.
+5. **Meteo** (`run`, ogni giorno) da [Open-Meteo](https://open-meteo.com/):
    - dati osservati da aprile dell'anno scorso in poi (archivio ERA5/IFS), più gli ultimi 14 giorni;
    - previsione a 16 giorni;
    - previsione stagionale ECMWF SEAS5, circa 6 mesi, come anomalie mensili;
    - climatologia 2017–2024, scaricata una sola volta.
 
    Il meteo è calcolato su celle da 0,25° (circa 25 km); la climatologia su celle da 0,5°. Tutto resta in cache in `pipeline/.cache`.
-5. **Punteggio** (`pipeline/Scoring/ScoringEngine.cs`): `punteggio = habitat × meteo`.
+6. **Punteggio** (`pipeline/Scoring/ScoringEngine.cs`): `punteggio = habitat × meteo`.
    - **Habitat** = quota adatta × (0,25 + 0,75 × bosco simbionte) × (0,4 + 0,6 × terreno adatto) × (zona nota ? 1 : 0,75).
      - Il bosco è pieno quando le piante simbionti pesate coprono almeno il 35% del comune (`hostClasses` in `species.json`).
      - Il terreno è pieno quando l'idoneità media pesata è almeno 0,75 (`soilClasses`).
@@ -47,6 +53,7 @@ Requisiti e calendari delle specie sono in `pipeline/Data/Static/species.json`: 
 dotnet test                                     # test del calcolo dei punteggi
 dotnet run --project pipeline -- prepare        # comuni e quote (una volta)
 dotnet run --project pipeline -- landcover      # bosco per comune (una volta, scarica circa 400 MB)
+dotnet run --project pipeline -- grid           # zone da 1 km (una volta, dopo landcover e soil)
 dotnet run --project pipeline -- soil           # terreno per comune (una volta, servono gli archivi in .cache/soil)
 dotnet run --project pipeline -- run --wait     # meteo + punteggi → web/public/data
 
@@ -70,4 +77,4 @@ Per attivarlo: crea un repository GitHub, fai push, e in *Settings → Pages* sc
 - CLC 2018 uniforme per le tre regioni quando il servizio ISPRA (`sdi.isprambiente.it/geoserver/lc1/wfs`) torna online, per sostituire la carta delle Marche del 2007.
 - **Stazioni meteo regionali vere**: SIR Toscana, Servizio Idrografico Umbria (open data), SIRMIP/AMAP Marche, con un'interfaccia comune e Open-Meteo come riserva.
 - Carte tartufigene regionali al posto della lista `known_areas.json`.
-- Griglia più fine (1–2 km) dentro i comuni grandi.
+- Meteo a circa 9 km (ERA5-Land): costa circa 5 volte le chiamate Open-Meteo, quindi il primo scaricamento va distribuito su più giorni.
