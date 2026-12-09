@@ -1,0 +1,70 @@
+name: Aggiornamento giornaliero
+
+on:
+  schedule:
+    - cron: '30 3 * * *' # ogni notte alle 03:30 UTC
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # Cache dei dati meteo: lo storico si scarica una volta, poi solo i giorni nuovi.
+      - name: Cache meteo
+        uses: actions/cache@v4
+        with:
+          path: pipeline/.cache
+          key: meteo-${{ github.run_id }}
+          restore-keys: meteo-
+
+      - name: Test
+        run: dotnet test
+
+      - name: Pipeline (meteo + punteggi)
+        run: dotnet run --project pipeline -c Release -- run --wait
+
+      - name: Build webapp
+        working-directory: web
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
+        run: |
+          npm ci
+          npm run build
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

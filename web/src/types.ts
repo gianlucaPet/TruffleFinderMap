@@ -1,0 +1,77 @@
+export interface Meta {
+  generatedAt: string;
+  today: string;
+  months: string[];
+  comuni: number;
+  habitatEstimated: boolean;
+  openMeteoUnits: number;
+  sources: string[];
+}
+
+export interface Range4 { min: number; optLo: number; optHi: number; max: number }
+
+export interface Species {
+  id: string;
+  name: string;
+  latin: string;
+  color: string;
+  seasonMonths: number[];
+  seasonStart: number;
+  seasonNote: string;
+  hosts: string;
+  soil: string;
+  altitude: Range4;
+  windows: { label: string }[];
+}
+
+export interface ScoresFile {
+  months: string[];
+  scores: Record<string, number[]>;
+  /** Solo componente meteo (0–100), senza habitat. */
+  weather: Record<string, number[]>;
+  rel: Record<string, string>;
+  known: string[];
+  /** Finestra meteo decisiva della specie: pioggia (mm) per comune e mese, -1 fuori stagione. */
+  key: { label: string; opt: number | null; periods: (string | null)[]; rain: Record<string, number[]> };
+}
+
+export interface WindowDetail { l: string; p: string; sc: number; t: string; src: Source }
+export type Source = 'oss' | 'prev' | 'stag' | 'clim';
+export type Reliability = 'high' | 'medium' | 'low';
+
+export interface SpeciesDetail {
+  habitat: { score: number; altitude: number; cover: number; known: boolean; coverEstimated: boolean };
+  months: Record<string, { s: number; w: number; rel: Reliability; win: WindowDetail[] }>;
+}
+
+export interface ComuneDetail {
+  id: string;
+  name: string;
+  prov: string;
+  region: string;
+  lat: number;
+  lon: number;
+  elev: { min: number; mean: number; max: number };
+  known: string[];
+  cell: string;
+  weather: {
+    months: string[];
+    rain: number[];
+    tmean: number[];
+    src: Source[];
+    normalRain: number[];
+    normalT: number[];
+  };
+  species: Record<string, SpeciesDetail>;
+}
+
+export interface ComuneProps { id: string; name: string; prov: string; region: string }
+
+export interface Find {
+  id: string;
+  lat: number;
+  lon: number;
+  date: string;
+  species: string;
+  note: string;
+}

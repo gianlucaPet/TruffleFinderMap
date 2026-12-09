@@ -1,0 +1,127 @@
+{
+  "_note": "Requisiti e calendari INDICATIVI. Verificare sempre il calendario regionale vigente (L. 752/1985; L.R. Toscana 50/1995; L.R. Umbria 6/1994; L.R. Marche 5/2013) prima della raccolta. 'anchor: season' = mesi relativi al mese di inizio stagione (0 = mese di inizio); 'anchor: target' = mesi relativi al mese che stai guardando. 'rain' = pioggia totale (mm) nella finestra: sotto 'min' punteggio minimo, da 'opt' in su pieno. 'maxDry' = massimo di giorni consecutivi senza pioggia (<1 mm) tollerati. 'temp' = temperatura media della finestra (°C). 'frost' = temperatura minima assoluta: da 'ok' in su nessun danno, a 'bad' danno pieno.",
+  "species": [
+    {
+      "id": "magnatum",
+      "name": "Tartufo bianco pregiato",
+      "latin": "Tuber magnatum Pico",
+      "color": "#d9c27a",
+      "seasonMonths": [10, 11, 12],
+      "seasonStart": 10,
+      "seasonNote": "Indicativo ott–dic (in Toscana dal 1° ottobre o ultima domenica di settembre; in alcune regioni proroghe fino a gennaio).",
+      "hosts": "Pioppo, salice, tiglio, roverella, cerro, carpino nero; fondovalle, impluvi, fossi e golene",
+      "soil": "Marnoso-calcareo, sciolto, fresco e umido tutto l'anno; pH 7–8,5",
+      "altitude": { "min": 0, "optLo": 50, "optHi": 600, "max": 800 },
+      "hostClasses": { "311": 1.0, "313": 0.7, "324": 0.5, "222": 0.2 },
+      "windows": [
+        { "label": "Piogge estive (giu–ago)", "anchor": "season", "from": -4, "to": -2, "rain": { "min": 60, "opt": 180 }, "maxDry": 25, "temp": { "min": 14, "optLo": 17, "optHi": 23, "max": 27 }, "weight": 3 },
+        { "label": "Piogge di inizio autunno (set–ott)", "anchor": "season", "from": -1, "to": 0, "rain": { "min": 50, "opt": 150 }, "weight": 2 },
+        { "label": "Pioggia del mese precedente", "anchor": "target", "from": -1, "to": -1, "rain": { "min": 25, "opt": 70 }, "weight": 1 }
+      ]
+    },
+    {
+      "id": "melanosporum",
+      "name": "Tartufo nero pregiato",
+      "latin": "Tuber melanosporum Vittad.",
+      "color": "#3b3b4f",
+      "seasonMonths": [12, 1, 2, 3],
+      "seasonStart": 12,
+      "seasonNote": "Indicativo dic–metà marzo (in alcune regioni da metà novembre).",
+      "hosts": "Roverella, leccio, cerro, nocciolo, carpino nero; versanti soleggiati, radure (pianelli bruciati)",
+      "soil": "Calcareo, pietroso, ben drenato; pH 7,5–8,5",
+      "altitude": { "min": 100, "optLo": 300, "optHi": 900, "max": 1100 },
+      "hostClasses": { "311": 1.0, "323": 0.8, "313": 0.7, "324": 0.6 },
+      "windows": [
+        { "label": "Temporali estivi (lug–ago)", "anchor": "season", "from": -5, "to": -4, "rain": { "min": 40, "opt": 120 }, "maxDry": 25, "weight": 3 },
+        { "label": "Piogge autunnali (set–nov)", "anchor": "season", "from": -3, "to": -1, "rain": { "min": 100, "opt": 250 }, "weight": 1.5 },
+        { "label": "Gelate nel mese", "anchor": "target", "from": 0, "to": 0, "frost": { "ok": -5, "bad": -12 }, "weight": 1 }
+      ]
+    },
+    {
+      "id": "borchii",
+      "name": "Bianchetto (marzuolo)",
+      "latin": "Tuber borchii Vittad. (= T. albidum)",
+      "color": "#c98a5a",
+      "seasonMonths": [1, 2, 3, 4],
+      "seasonStart": 1,
+      "seasonNote": "Indicativo metà gennaio–30 aprile.",
+      "hosts": "Pinete (pino domestico, marittimo, d'Aleppo, nero), anche costiere; querce, tiglio, pioppo",
+      "soil": "Sabbioso o sciolto, adattabile; pH 6,5–8",
+      "altitude": { "min": 0, "optLo": 0, "optHi": 700, "max": 1000 },
+      "hostClasses": { "312": 1.0, "313": 0.9, "311": 0.6, "324": 0.5 },
+      "windows": [
+        { "label": "Piogge autunnali (set–dic)", "anchor": "season", "from": -4, "to": -1, "rain": { "min": 120, "opt": 320 }, "weight": 3 },
+        { "label": "Pioggia e mitezza del periodo", "anchor": "target", "from": -1, "to": 0, "rain": { "min": 30, "opt": 90 }, "temp": { "min": 1, "optLo": 5, "optHi": 14, "max": 20 }, "weight": 1.5 }
+      ]
+    },
+    {
+      "id": "aestivum",
+      "name": "Scorzone (tartufo estivo)",
+      "latin": "Tuber aestivum Vittad.",
+      "color": "#7a5c3a",
+      "seasonMonths": [5, 6, 7, 8],
+      "seasonStart": 6,
+      "seasonNote": "Indicativo giugno–agosto (in alcune regioni da maggio).",
+      "hosts": "Querce, nocciolo, carpino nero, faggio, pino nero",
+      "soil": "Calcareo, molto adattabile",
+      "altitude": { "min": 0, "optLo": 200, "optHi": 1200, "max": 1500 },
+      "hostClasses": { "311": 1.0, "313": 0.9, "312": 0.6, "324": 0.6 },
+      "windows": [
+        { "label": "Piogge primaverili (mar–mag)", "anchor": "season", "from": -3, "to": -1, "rain": { "min": 100, "opt": 250 }, "weight": 3 },
+        { "label": "Pioggia e caldo del periodo", "anchor": "target", "from": -1, "to": 0, "rain": { "min": 30, "opt": 90 }, "maxDry": 25, "temp": { "min": 10, "optLo": 14, "optHi": 22, "max": 27 }, "weight": 1.5 }
+      ]
+    },
+    {
+      "id": "uncinatum",
+      "name": "Tartufo uncinato (scorzone autunnale)",
+      "latin": "Tuber aestivum var. uncinatum",
+      "color": "#5d4a2e",
+      "seasonMonths": [10, 11, 12],
+      "seasonStart": 10,
+      "seasonNote": "Indicativo ottobre–dicembre.",
+      "hosts": "Querce, nocciolo, carpino, faggio; quote più alte dello scorzone",
+      "soil": "Calcareo",
+      "altitude": { "min": 200, "optLo": 400, "optHi": 1200, "max": 1500 },
+      "hostClasses": { "311": 1.0, "313": 0.9, "312": 0.5, "324": 0.6 },
+      "windows": [
+        { "label": "Piogge di fine estate (ago–set)", "anchor": "season", "from": -2, "to": -1, "rain": { "min": 60, "opt": 170 }, "maxDry": 25, "weight": 3 },
+        { "label": "Pioggia del periodo", "anchor": "target", "from": -1, "to": 0, "rain": { "min": 40, "opt": 110 }, "weight": 1 }
+      ]
+    },
+    {
+      "id": "brumale",
+      "name": "Tartufo nero invernale (brumale)",
+      "latin": "Tuber brumale Vittad.",
+      "color": "#4a3f3a",
+      "seasonMonths": [1, 2, 3],
+      "seasonStart": 1,
+      "seasonNote": "Indicativo gennaio–metà marzo (in alcune regioni da metà novembre).",
+      "hosts": "Querce, nocciolo, carpino, tiglio; zone più fresche e umide del nero pregiato",
+      "soil": "Calcareo-argilloso, più compatto",
+      "altitude": { "min": 0, "optLo": 200, "optHi": 900, "max": 1100 },
+      "hostClasses": { "311": 1.0, "313": 0.8, "324": 0.6 },
+      "windows": [
+        { "label": "Piogge di fine estate–autunno (ago–ott)", "anchor": "season", "from": -5, "to": -3, "rain": { "min": 100, "opt": 260 }, "weight": 3 },
+        { "label": "Piogge di inizio inverno (nov–dic)", "anchor": "season", "from": -2, "to": -1, "rain": { "min": 80, "opt": 200 }, "weight": 1.5 },
+        { "label": "Gelate nel mese", "anchor": "target", "from": 0, "to": 0, "frost": { "ok": -5, "bad": -12 }, "weight": 1 }
+      ]
+    },
+    {
+      "id": "macrosporum",
+      "name": "Tartufo nero liscio",
+      "latin": "Tuber macrosporum Vittad.",
+      "color": "#6b5a4a",
+      "seasonMonths": [9, 10, 11, 12],
+      "seasonStart": 9,
+      "seasonNote": "Indicativo settembre–dicembre.",
+      "hosts": "Pioppo, salice, querce, nocciolo; spesso con il bianco pregiato",
+      "soil": "Argilloso, umido; pH 7–8",
+      "altitude": { "min": 0, "optLo": 50, "optHi": 600, "max": 800 },
+      "hostClasses": { "311": 1.0, "313": 0.7, "324": 0.5 },
+      "windows": [
+        { "label": "Piogge estive (lug–set)", "anchor": "season", "from": -2, "to": 0, "rain": { "min": 80, "opt": 200 }, "maxDry": 25, "weight": 3 },
+        { "label": "Pioggia del mese precedente", "anchor": "target", "from": -1, "to": -1, "rain": { "min": 25, "opt": 70 }, "weight": 1 }
+      ]
+    }
+  ]
+}

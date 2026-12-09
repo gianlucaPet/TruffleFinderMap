@@ -1,0 +1,14 @@
+bin/
+obj/
+pipeline/.cache/
+node_modules/
+web/dist/
+*.user
+.vs/
+web/public/maplibre/
+pipeline/.*.log
+# dati generati ogni notte dalla pipeline (comuni.geojson invece resta nel repo: lo crea solo 'prepare')
+web/public/data/scores/
+web/public/data/detail/
+web/public/data/meta.json
+web/public/data/species.json

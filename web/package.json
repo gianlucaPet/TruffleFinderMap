@@ -1,0 +1,22 @@
+{
+  "name": "tartufomap-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "predev": "node copy-maplibre.mjs",
+    "dev": "vite",
+    "prebuild": "node copy-maplibre.mjs",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.16",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0",
+    "vite-plugin-pwa": "^2.0.0"
+  },
+  "dependencies": {
+    "maplibre-gl": "^6.21.0"
+  }
+}

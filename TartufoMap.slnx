@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/pipeline.Tests/">
+    <Project Path="pipeline.Tests/TartufoMap.Pipeline.Tests.csproj" />
+  </Folder>
+  <Folder Name="/pipeline/">
+    <Project Path="pipeline/TartufoMap.Pipeline.csproj" />
+  </Folder>
+</Solution>

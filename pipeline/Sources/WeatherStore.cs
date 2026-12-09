@@ -1,0 +1,249 @@
+using System.Globalization;
+using TartufoMap.Pipeline.Model;
+using TartufoMap.Pipeline.Scoring;
+
+namespace TartufoMap.Pipeline.Sources;
+
+public sealed record Cell(string Key, GeoPoint Point, List<string> ComuneIds);
+
+/// <summary>
+/// Costruisce le serie meteo per cella. Celle "fini" (0,25°, circa 25 km) per osservato, previsione e stagionale;
+/// celle "larghe" (0,5°) per la climatologia, che costa molte chiamate e si scarica una sola volta.
+/// </summary>
+public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<string> log)
+{
+    public const double FineStep = 0.25;
+    public const double CoarseStep = 0.5;
+    public const int ClimFirstYear = 2017;
+    public const int ClimLastYear = 2024;
+    private const int ArchiveLagDays = 7;
+    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+    private sealed record DailyCache(DateOnly Start, List<double?> Rain, List<double?> TMean, List<double?> TMin)
+    {
+        public DateOnly End => Start.AddDays(Rain.Count - 1);
+    }
+
+    public static List<Cell> BuildCells(IEnumerable<Comune> comuni, double step) =>
+        comuni.GroupBy(c => CellKey(c.Lat, c.Lon, step))
+            .Select(g => new Cell(g.Key, new GeoPoint(Math.Round(g.Average(c => c.Lat), 4), Math.Round(g.Average(c => c.Lon), 4)), g.Select(c => c.Id).ToList()))
+            .OrderBy(c => c.Key)
+            .ToList();
+
+    public static string CellKey(double lat, double lon, double step) =>
+        string.Create(Inv, $"{Math.Round(lat / step) * step:0.00}_{Math.Round(lon / step) * step:0.00}");
+
+    /// <summary>Restituisce la serie meteo per ogni cella fine.</summary>
+    public async Task<Dictionary<string, WeatherSeries>> BuildAsync(List<Comune> comuni, DateOnly today, DateOnly obsStart)
+    {
+        var fine = BuildCells(comuni, FineStep);
+        var coarse = BuildCells(comuni, CoarseStep);
+        log($"Celle meteo: {fine.Count} fini ({FineStep}°), {coarse.Count} larghe ({CoarseStep}°)");
+
+        var daily = await UpdateArchiveAsync(fine, today, obsStart);
+        var climByCoarse = await LoadClimatologyAsync(coarse);
+
+        log("Previsioni 16 giorni…");
+        List<List<DailyRow>> forecast;
+        try { forecast = await client.ForecastAsync(fine.Select(c => c.Point).ToList(), 14, 16); }
+        catch (QuotaExceededException ex)
+        {
+            log($"  previsioni non disponibili: {ex.Message}");
+            forecast = fine.Select(_ => new List<DailyRow>()).ToList();
+        }
+
+        log("Previsioni stagionali (anomalie mensili)…");
+        List<List<MonthlyAnomalyRow>>? seasonal = null;
+        try { seasonal = await client.SeasonalAsync(fine.Select(c => c.Point).ToList()); }
+        catch (Exception ex) { log($"  stagionale non disponibile: {ex.Message}"); }
+
+        var comuneCoarse = comuni.ToDictionary(c => c.Id, c => CellKey(c.Lat, c.Lon, CoarseStep));
+        var result = new Dictionary<string, WeatherSeries>();
+        for (int i = 0; i < fine.Count; i++)
+        {
+            var cell = fine[i];
+            var cache = daily[cell.Key];
+            var normals = NormalsFor(cell, comuneCoarse, climByCoarse) ?? NormalsFromDaily(cache);
+            var series = new WeatherSeries(normals);
+
+            for (int d = 0; d < cache.Rain.Count; d++)
+                if (cache.Rain[d] is { } r && cache.TMean[d] is { } tm && cache.TMin[d] is { } tn)
+                    series.SetDay(cache.Start.AddDays(d), new DailyWeather(r, tm, tn, DataSource.Observed));
+
+            foreach (var row in forecast[i])
+            {
+                if (row.Rain is not { } r || row.TMean is not { } tm || row.TMin is not { } tn) continue;
+                bool past = row.Date < today;
+                if (past && series.Daily.ContainsKey(row.Date)) continue; // l'archivio vince sul passato
+                series.SetDay(row.Date, new DailyWeather(r, tm, tn, past ? DataSource.Observed : DataSource.Forecast));
+            }
+
+            if (seasonal is not null)
+                foreach (var a in seasonal[i])
+                {
+                    var n = normals[a.Month - 1];
+                    double rain = Math.Max(n.Rain * 0.2, n.Rain + (a.RainAnomaly ?? 0));
+                    double dt = a.TempAnomaly ?? 0;
+                    int dry = (int)Math.Round(n.MaxDry * Math.Clamp(n.Rain / Math.Max(rain, 1), 0.5, 2.0));
+                    series.SetSeasonal(a.Year, a.Month, new MonthlyWeather(Math.Round(rain, 1), Math.Round(n.TMean + dt, 1), Math.Round(n.TMinAbs + dt, 1), dry));
+                }
+
+            result[cell.Key] = series;
+        }
+        return result;
+    }
+
+    private async Task<Dictionary<string, DailyCache>> UpdateArchiveAsync(List<Cell> cells, DateOnly today, DateOnly obsStart)
+    {
+        var archiveEnd = today.AddDays(-ArchiveLagDays);
+        var caches = new Dictionary<string, DailyCache>();
+        var toFetch = new List<(Cell Cell, DateOnly From)>();
+
+        foreach (var cell in cells)
+        {
+            var file = Path.Combine(paths.CacheDir, "daily", cell.Key + ".json");
+            DailyCache? cache = File.Exists(file) ? Json.Read<DailyCache>(file) : null;
+            if (cache is null || cache.Start > obsStart)
+                cache = new DailyCache(obsStart, [], [], []);
+            caches[cell.Key] = cache;
+            var from = cache.Rain.Count == 0 ? cache.Start : cache.End.AddDays(1);
+            if (from <= archiveEnd) toFetch.Add((cell, from));
+        }
+
+        try
+        {
+            await FetchArchiveGroupsAsync(toFetch, caches, archiveEnd);
+        }
+        catch (QuotaExceededException ex)
+        {
+            log($"  {ex.Message}. Continuo con i dati già in cache; il resto al prossimo avvio (o usa --wait).");
+        }
+        return caches;
+    }
+
+    private async Task FetchArchiveGroupsAsync(List<(Cell Cell, DateOnly From)> toFetch, Dictionary<string, DailyCache> caches, DateOnly archiveEnd)
+    {
+        foreach (var group in toFetch.GroupBy(t => t.From))
+        {
+            var list = group.ToList();
+            int days = archiveEnd.DayNumber - group.Key.DayNumber + 1;
+            log($"Archivio storico: {list.Count} celle, {group.Key:yyyy-MM-dd} → {archiveEnd:yyyy-MM-dd} ({days} giorni)…");
+            foreach (var chunk in list.Chunk(Math.Max(1, (int)(400 / Math.Max(1.0, days / 14.0)))))
+            {
+                var rows = await client.ArchiveAsync(chunk.Select(c => c.Cell.Point).ToList(), group.Key, archiveEnd);
+                for (int i = 0; i < chunk.Length; i++)
+                {
+                    var cache = caches[chunk[i].Cell.Key];
+                    var valid = rows[i];
+                    // Gli ultimi giorni possono essere ancora vuoti: non li salvo, li riprendo domani.
+                    int last = valid.FindLastIndex(r => r.Rain is not null && r.TMean is not null);
+                    foreach (var r in valid.Take(last + 1))
+                    {
+                        cache.Rain.Add(r.Rain); cache.TMean.Add(r.TMean); cache.TMin.Add(r.TMin);
+                    }
+                    Json.Write(Path.Combine(paths.CacheDir, "daily", chunk[i].Cell.Key + ".json"), cache);
+                }
+            }
+        }
+    }
+
+    private async Task<Dictionary<string, MonthlyWeather[]>> LoadClimatologyAsync(List<Cell> coarse)
+    {
+        var result = new Dictionary<string, MonthlyWeather[]>();
+        var missing = new List<Cell>();
+        foreach (var cell in coarse)
+        {
+            var file = Path.Combine(paths.CacheDir, "clim", cell.Key + ".json");
+            if (File.Exists(file)) result[cell.Key] = Json.Read<MonthlyWeather[]>(file);
+            else missing.Add(cell);
+        }
+        if (missing.Count == 0) return result;
+
+        var start = new DateOnly(ClimFirstYear, 1, 1);
+        var end = new DateOnly(ClimLastYear, 12, 31);
+        log($"Climatologia {ClimFirstYear}–{ClimLastYear}: mancano {missing.Count} celle (scaricate una volta sola)…");
+        foreach (var cell in missing)
+        {
+            try
+            {
+                var rows = (await client.ArchiveAsync([cell.Point], start, end))[0];
+                var normals = Normals(rows);
+                Json.Write(Path.Combine(paths.CacheDir, "clim", cell.Key + ".json"), normals);
+                result[cell.Key] = normals;
+                log($"  climatologia {cell.Key} ok");
+            }
+            catch (QuotaExceededException ex)
+            {
+                log($"  {ex.Message}. Le celle mancanti useranno le medie dei dati recenti; riprovo al prossimo avvio.");
+                break;
+            }
+        }
+        return result;
+    }
+
+    private static MonthlyWeather[]? NormalsFor(Cell fine, Dictionary<string, string> comuneCoarse, Dictionary<string, MonthlyWeather[]> clim)
+    {
+        var key = fine.ComuneIds.Select(id => comuneCoarse[id]).GroupBy(k => k).OrderByDescending(g => g.Count()).First().Key;
+        if (clim.TryGetValue(key, out var n)) return n;
+        // ripiego: la cella larga disponibile più vicina
+        var near = clim.Keys
+            .Select(k => (k, d: Dist(k, fine.Point)))
+            .Where(x => x.d < 0.8)
+            .OrderBy(x => x.d)
+            .Select(x => x.k)
+            .FirstOrDefault();
+        return near is null ? null : clim[near];
+    }
+
+    private static double Dist(string key, GeoPoint p)
+    {
+        var parts = key.Split('_');
+        double lat = double.Parse(parts[0], Inv), lon = double.Parse(parts[1], Inv);
+        return Math.Sqrt(Math.Pow(lat - p.Lat, 2) + Math.Pow(lon - p.Lon, 2));
+    }
+
+    private static MonthlyWeather[] NormalsFromDaily(DailyCache cache) =>
+        Normals(cache.Rain.Select((r, i) => new DailyRow(cache.Start.AddDays(i), r, cache.TMean[i], cache.TMin[i])).ToList());
+
+    /// <summary>Normali mensili: media dei totali di pioggia, media temperature, minima assoluta media, siccità mediana.</summary>
+    public static MonthlyWeather[] Normals(List<DailyRow> rows)
+    {
+        var byMonth = rows.Where(r => r.Rain is not null && r.TMean is not null && r.TMin is not null)
+            .GroupBy(r => (r.Date.Year, r.Date.Month))
+            .Where(g => g.Count() >= 25)
+            .Select(g =>
+            {
+                int streak = 0, maxDry = 0;
+                foreach (var d in g.OrderBy(d => d.Date))
+                {
+                    streak = d.Rain!.Value < 1.0 ? streak + 1 : 0;
+                    maxDry = Math.Max(maxDry, streak);
+                }
+                return (g.Key.Month, Rain: g.Sum(d => d.Rain!.Value), TMean: g.Average(d => d.TMean!.Value), TMin: g.Min(d => d.TMin!.Value), Dry: maxDry);
+            })
+            .ToLookup(x => x.Month);
+
+        var normals = new MonthlyWeather[12];
+        for (int m = 1; m <= 12; m++)
+        {
+            var list = byMonth[m].ToList();
+            normals[m - 1] = list.Count == 0
+                ? FallbackNormal(m)
+                : new MonthlyWeather(
+                    Math.Round(list.Average(x => x.Rain), 1),
+                    Math.Round(list.Average(x => x.TMean), 1),
+                    Math.Round(list.Average(x => x.TMin), 1),
+                    list.Select(x => x.Dry).Order().ElementAt(list.Count / 2));
+        }
+        return normals;
+    }
+
+    /// <summary>Valori tipici dell'Italia centrale collinare, se non c'è nessun dato.</summary>
+    private static MonthlyWeather FallbackNormal(int month)
+    {
+        double[] rain = [70, 65, 65, 75, 65, 50, 35, 50, 80, 100, 110, 85];
+        double[] t = [5, 6, 9, 12, 17, 21, 24, 24, 19, 15, 10, 6];
+        int[] dry = [10, 10, 9, 8, 9, 12, 18, 15, 10, 9, 8, 10];
+        return new MonthlyWeather(rain[month - 1], t[month - 1], t[month - 1] - 9, dry[month - 1]);
+    }
+}

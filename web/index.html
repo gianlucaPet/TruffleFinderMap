@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#1f3d2b" />
+    <meta name="description" content="Dove cercare i tartufi in Toscana, Umbria e Marche: probabilità per comune, specie e mese da meteo e habitat." />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <title>TartufoMap</title>
+  </head>
+  <body>
+    <header class="top">
+      <div class="title-row">
+        <h1><img src="/favicon.svg" alt="" width="26" height="26" />TartufoMap</h1>
+        <button id="filters-btn" class="icon-btn" aria-label="Filtri" title="Filtri">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4-2v-4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          <span>Filtri</span>
+        </button>
+      </div>
+      <div id="species-chips" class="chips" role="toolbar" aria-label="Specie"></div>
+      <div class="month-row">
+        <button id="month-prev" class="icon-btn" aria-label="Mese precedente">‹</button>
+        <div class="month-mid">
+          <div id="month-label" class="month-label"></div>
+          <input id="month" type="range" min="0" max="0" step="1" aria-label="Mese" />
+        </div>
+        <button id="month-next" class="icon-btn" aria-label="Mese successivo">›</button>
+        <button id="month-today" class="text-btn">Oggi</button>
+      </div>
+      <div id="filters" class="filters">
+        <label class="wide">Colora la mappa per
+        <div class="mode-toggle" role="group" aria-label="Cosa mostrare">
+          <button data-mode="total">Probabilità complessiva</button>
+          <button data-mode="meteo">Solo meteo favorevole</button>
+        </div></label>
+        <label>Regione
+          <select id="region">
+            <option>Tutte</option><option>Toscana</option><option>Umbria</option><option>Marche</option>
+          </select>
+        </label>
+        <label>Punteggio minimo <b id="min-score-val">0</b>
+          <input id="min-score" type="range" min="0" max="80" step="5" value="0" />
+        </label>
+        <label class="check"><input id="known-only" type="checkbox" /> Solo zone tartufigene note</label>
+        <label>Mappa di base
+          <select id="basemap"><option value="topo">Topografica</option><option value="osm">Stradale</option></select>
+        </label>
+      </div>
+    </header>
+
+    <main>
+      <section id="panel-map" class="panel panel-map">
+        <div id="map"></div>
+        <div id="banner" class="banner" hidden></div>
+        <div id="hover" class="hover" hidden></div>
+        <div id="legend" class="legend"></div>
+        <div class="place-hint">Tocca la mappa nel punto del ritrovamento</div>
+        <aside id="sheet" class="sheet" aria-label="Dettaglio comune">
+          <button id="sheet-close" class="sheet-close" aria-label="Chiudi">×</button>
+          <div id="sheet-body"></div>
+        </aside>
+      </section>
+
+      <section id="panel-ranking" class="panel page" hidden>
+        <h2 id="ranking-title">Classifica</h2>
+        <div class="mode-toggle" role="group" aria-label="Cosa mostrare">
+          <button data-mode="total">Probabilità complessiva</button>
+          <button data-mode="meteo">Solo meteo favorevole</button>
+        </div>
+        <p id="ranking-sub" class="muted small"></p>
+        <input id="search" type="search" placeholder="Cerca un comune…" aria-label="Cerca un comune" />
+        <ol id="ranking" class="ranking"></ol>
+      </section>
+
+      <section id="panel-finds" class="panel page" hidden>
+        <h2>I miei ritrovamenti</h2>
+        <div class="btn-row">
+          <button id="find-here" class="btn primary">📍 Qui dove sono</button>
+          <button id="find-map" class="btn">Scegli sulla mappa</button>
+          <button id="find-export" class="btn">Esporta GeoJSON</button>
+        </div>
+        <ul id="finds" class="finds"></ul>
+      </section>
+
+      <section id="panel-info" class="panel page" hidden>
+        <h2>Calendario indicativo</h2>
+        <div id="calendar"></div>
+        <h2>Le specie</h2>
+        <div id="species-info"></div>
+        <h2>Come funziona</h2>
+        <p>Per ogni comune e specie il punteggio (0–100) combina:</p>
+        <ul>
+          <li><b>Habitat</b>: quota del territorio comunale adatta alla specie, presenza tartufigena nota e, quando disponibile, copertura di boschi simbionti.</li>
+          <li><b>Meteo</b>: pioggia, giorni consecutivi senza pioggia, temperature e gelate nei mesi che decidono la maturazione (es. l'estate per il bianco, l'autunno per il bianchetto). Conta di più il fattore peggiore: un'estate secca abbassa molto il bianco anche se l'autunno è piovoso.</li>
+        </ul>
+        <p>Per i mesi passati si usano dati osservati; per i prossimi 16 giorni le previsioni; poi la previsione stagionale (circa 6 mesi) e infine le medie storiche. L'<b>affidabilità</b> indica quanto pesano dati reali rispetto alle stime.</p>
+        <p class="warn">È un indice di probabilità, non una garanzia. Il meteo è su celle di circa 25 km: valli e versanti dello stesso comune possono essere molto diversi. La raccolta richiede il tesserino e il rispetto dei calendari e delle aree stabiliti dalla tua Regione: verifica sempre le date ufficiali.</p>
+        <h2>Fonti</h2>
+        <ul id="sources"></ul>
+        <p id="updated" class="muted"></p>
+      </section>
+    </main>
+
+    <nav class="tabs">
+      <button data-tab="map" class="on"><span aria-hidden="true">🗺️</span>Mappa</button>
+      <button data-tab="ranking"><span aria-hidden="true">🏆</span>Classifica</button>
+      <button data-tab="finds"><span aria-hidden="true">📍</span>Ritrovamenti</button>
+      <button data-tab="info"><span aria-hidden="true">ℹ️</span>Info</button>
+    </nav>
+
+    <dialog id="find-dialog">
+      <form method="dialog">
+        <h3>Nuovo ritrovamento</h3>
+        <p class="muted">Posizione: <span id="find-coords"></span></p>
+        <label>Specie <select id="find-species"></select></label>
+        <label>Data <input id="find-date" type="date" required /></label>
+        <label>Note <input id="find-note" type="text" maxlength="200" placeholder="pianta, terreno, quantità…" /></label>
+        <div class="btn-row">
+          <button value="cancel" class="btn" formnovalidate>Annulla</button>
+          <button value="save" class="btn primary">Salva</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
