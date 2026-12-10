@@ -199,7 +199,7 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
         foreach (var grp in cells.Select((g, k) => (g, k)).GroupBy(x => x.g.C))
             Json.Write(Path.Combine(dir, "detail", $"{grp.Key}.json"), grp.Select(x => new
             {
-                k = x.k, e = x.g.E, sl = x.g.Sl, su = x.g.Su, no = x.g.No, fl = x.g.Fl, wa = x.g.Wa, lc = x.g.Lc, so = x.g.So,
+                k = x.k, e = x.g.E, sl = x.g.Sl, su = x.g.Su, no = x.g.No, fl = x.g.Fl, wa = x.g.Wa, ea = x.g.Ea, we = x.g.We, lc = x.g.Lc, so = x.g.So,
             }));
         log($"Griglia: {cells.Count} celle, {wKeys.Count} celle meteo");
     }

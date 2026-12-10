@@ -119,7 +119,7 @@ public sealed class GridPreparer(Action<string> log)
                 }
             // DEM: pixel con centro nella cella
             var elev = new List<float>();
-            int n = 0, su = 0, no = 0, fl = 0, wa = 0;
+            int n = 0, su = 0, no = 0, fl = 0, wa = 0, ea = 0, we = 0;
             double sl = 0;
             int x0 = (int)Math.Floor(Dem.LonToPx(wLon)) - dem.Px0, x1 = (int)Math.Floor(Dem.LonToPx(wLon + Dlon)) - dem.Px0;
             int y0 = (int)Math.Floor(Dem.LatToPy(sLat + Dlat)) - dem.Py0, y1 = (int)Math.Floor(Dem.LatToPy(sLat)) - dem.Py0;
@@ -135,6 +135,8 @@ public sealed class GridPreparer(Action<string> log)
                     if (s < 3) fl++;
                     else if (s >= 5 && asp >= 112.5 && asp <= 247.5) su++;
                     else if (s >= 5 && asp >= 0 && (asp >= 292.5 || asp <= 67.5)) no++;
+                    else if (s >= 5 && asp > 67.5 && asp < 112.5) ea++;
+                    else if (s >= 5 && asp > 247.5 && asp < 292.5) we++;
                     if (dem.NearWater[k]) wa++;
                 }
             elev.Sort();
@@ -158,7 +160,7 @@ public sealed class GridPreparer(Action<string> log)
                 I = i, J = j, C = c,
                 E = [Q(0.1), Q(0.5), Q(0.9)],
                 Sl = n == 0 ? 0 : Math.Round(sl / n, 1),
-                Su = R2(su), No = R2(no), Fl = R2(fl), Wa = R2(wa),
+                Su = R2(su), No = R2(no), Fl = R2(fl), Wa = R2(wa), Ea = R2(ea), We = R2(we),
                 Lc = Norm(lc, nlc),
                 So = Norm(so, nso),
                 Loc = best,

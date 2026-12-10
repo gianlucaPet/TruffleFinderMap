@@ -130,6 +130,9 @@ public sealed class GridCell
     public double No { get; init; }
     public double Fl { get; init; }
     public double Wa { get; init; }
+    /// <summary>Quota di superficie esposta a est (ENE–ESE) e a ovest (OSO–ONO).</summary>
+    public double Ea { get; init; }
+    public double We { get; init; }
     public Dictionary<string, double>? Lc { get; init; }
     public Dictionary<string, double>? So { get; init; }
     /// <summary>Indice della località abitata più vicina in GridFile.Localities (-1 = nessuna entro 6 km).</summary>

@@ -8,7 +8,7 @@ export interface GridMeta {
 
 export interface GridSpecies { h: Uint8Array; weather: Record<string, number[]>; wcells: string[] }
 
-export interface CellDetail { k: number; e: number[]; sl: number; su: number; no: number; fl: number; wa: number; lc: Record<string, number> | null; so: Record<string, number> | null }
+export interface CellDetail { k: number; e: number[]; sl: number; su: number; no: number; fl: number; wa: number; ea?: number; we?: number; lc: Record<string, number> | null; so: Record<string, number> | null }
 
 function bytes(b64: string): Uint8Array {
   const s = atob(b64);

@@ -451,13 +451,17 @@ async function selectCell(k: number, fly = false) {
   await renderCellSheet(k);
 }
 
-const ASPECT_TXT = (su: number, no: number, fl: number) => {
-  const parts = [];
-  if (su >= 0.05) parts.push(`al sole (S) ${Math.round(su * 100)}%`);
-  if (no >= 0.05) parts.push(`all'ombra (N) ${Math.round(no * 100)}%`);
-  if (fl >= 0.05) parts.push(`pianeggiante ${Math.round(fl * 100)}%`);
-  return parts.join(', ') || 'versanti esposti a est/ovest';
-};
+/** Ripartizione dell'esposizione della zona, con il versante prevalente in grassetto. */
+function aspectTxt(d: { su: number; no: number; fl: number; ea?: number; we?: number }): string {
+  const parts: [string, number][] = [
+    ['sud (al sole)', d.su], ['est', d.ea ?? 0], ['ovest', d.we ?? 0], ['nord (fresco)', d.no], ['pianeggiante', d.fl],
+  ];
+  const rest = Math.max(0, 1 - parts.reduce((a, [, v]) => a + v, 0));
+  if (rest >= 0.05) parts.push(['pendenza lieve', rest]);
+  const top = parts.reduce((a, b) => (b[1] > a[1] ? b : a));
+  return parts.filter(([, v]) => v >= 0.05).sort((a, b) => b[1] - a[1])
+    .map(([l, v]) => (l === top[0] ? `<b>${l} ${Math.round(v * 100)}%</b>` : `${l} ${Math.round(v * 100)}%`)).join(', ');
+}
 
 /** Fattore esposizione/acqua della specie, come nella pipeline. */
 function topoFactor(sp: Species, d: { su: number; no: number; fl: number; wa: number }): number {
@@ -523,7 +527,7 @@ async function renderCellSheet(k: number) {
       ${row(cls(alt, 0.6, 0.3), 'Quota', `quota adatta sul ${pct(alt)} della zona (ideale ${sp.altitude.optLo}–${sp.altitude.optHi} m)`, alt)}
       ${row(cls(cover, 0.6, 0.3), 'Bosco', hosts.length ? 'adatti alla specie: ' + hosts.map(([c, f]) => `${CLC_LABEL[c] ?? c} ${pct(f)}`).join(', ') : 'nessun bosco adatto alla specie in questa zona', cover)}
       ${row(cls(soil, 0.6, 0.3), 'Terreno', so ? Object.entries(so).filter(([, f]) => f >= 0.05).map(([c, f]) => { const wt = sp.soilClasses?.[c] ?? 0; return `<span class="soil-${wt >= 0.7 ? 'ok' : wt >= 0.4 ? 'mid' : 'ko'}">${SOIL_LABEL[c] ?? c} ${pct(f)}</span>`; }).join(', ') : 'non disponibile', soil)}
-      ${row(cls(topo, 0.85, 0.7), 'Esposizione e acqua', `${ASPECT_TXT(cd.su, cd.no, cd.fl)} · pendenza media ${cd.sl}° · vicino a corsi d'acqua ${pct(cd.wa)}${topoWanted ? `<br><small class="muted">la specie preferisce: ${topoWanted}</small>` : ''}`, topo)}
+      ${row(cls(topo, 0.85, 0.7), 'Esposizione e acqua', `esposizione: ${aspectTxt(cd)} · pendenza media ${cd.sl}° · vicino a corsi d'acqua ${pct(cd.wa)}${topoWanted ? `<br><small class="muted">la specie preferisce: ${topoWanted}</small>` : ''}`, topo)}
     </ul>
     <h3 class="sheet-section">Meteo <small class="muted">(cella di circa 25 km, uguale per tutto il comune) · ${w}%</small></h3>
     <ul class="why">${weatherRows(m)}</ul>` : `<p class="muted">Fuori stagione in questo mese (stagione: ${sp.seasonMonths.map(x => monthName(x)).join(', ')}).</p>`}
