@@ -733,7 +733,7 @@ function bindSheetDrag() {
   sh.addEventListener('touchcancel', end);
   // un tocco sul bordino della scheda abbassata la rialza
   sh.addEventListener('click', e => {
-    if (sh.classList.contains('collapsed') && !(e.target as HTMLElement).closest('#sheet-close')) {
+    if (sh.classList.contains('collapsed') && !(e.target as HTMLElement).closest('#sheet-close, #sheet-min')) {
       e.preventDefault();
       setSheetCollapsed(false);
     }
