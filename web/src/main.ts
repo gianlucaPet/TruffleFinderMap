@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import { bindChartTips, rainChart } from './chart';
 import { cellBounds, cellName, cellScore, cellsGeoJson, loadCellDetails, loadGrid, loadGridSpecies, type GridMeta, type GridSpecies } from './grid';
+import { computeMicro, MICRO_WANTS } from './microhabitat';
 import { addFind, addReserved, deleteFind, deleteReserved, exportAll, findsGeoJson, importAll, loadFinds, loadReserved, parseReserved, reservedGeoJson } from './finds';
 import type { ComuneDetail, ComuneProps, Meta, Reserved, ScoresFile, Species } from './types';
 import { BASE, CLC_LABEL, esc, getJson, monthLabel, monthName, RELIABILITY, SCALE, scoreColor, scoreInk, scoreWord, SOIL_LABEL, SOURCE_LABEL } from './util';
@@ -529,6 +530,8 @@ async function renderCellSheet(k: number) {
       ${row(cls(soil, 0.6, 0.3), 'Terreno', so ? Object.entries(so).filter(([, f]) => f >= 0.05).map(([c, f]) => { const wt = sp.soilClasses?.[c] ?? 0; return `<span class="soil-${wt >= 0.7 ? 'ok' : wt >= 0.4 ? 'mid' : 'ko'}">${SOIL_LABEL[c] ?? c} ${pct(f)}</span>`; }).join(', ') : 'non disponibile', soil)}
       ${row(cls(topo, 0.85, 0.7), 'Esposizione e acqua', `esposizione: ${aspectTxt(cd)} · pendenza media ${cd.sl}° · vicino a corsi d'acqua ${pct(cd.wa)}${topoWanted ? `<br><small class="muted">la specie preferisce: ${topoWanted}</small>` : ''}`, topo)}
     </ul>
+    <h3 class="sheet-section">Dove andare nella zona</h3>
+    <div id="micro-box"><p class="muted">Calcolo versanti e valloni…</p></div>
     <h3 class="sheet-section">Meteo <small class="muted">(cella di circa 25 km, uguale per tutto il comune) · ${w}%</small></h3>
     <ul class="why">${weatherRows(m)}</ul>` : `<p class="muted">Fuori stagione in questo mese (stagione: ${sp.seasonMonths.map(x => monthName(x)).join(', ')}).</p>`}
     <h3 class="sheet-section">Comune di ${esc(d.name)} <small class="muted">${d.prov} · ${d.region} · quota ${d.elev.min}–${d.elev.max} m</small></h3>
@@ -542,6 +545,50 @@ async function renderCellSheet(k: number) {
     <p class="muted small"><b>Habitat ${esc(sp.name.toLowerCase())}:</b> ${esc(sp.hosts)}. Suolo: ${esc(sp.soil)}.</p>
     <p class="muted small">Coordinate centro zona: ${lat.toFixed(5)}, ${lon.toFixed(5)}</p>`;
   bindSheet(body);
+  if (inSeason) showMicro(k, sp);
+  else clearMicro();
+}
+
+let microMarker: maplibregl.Marker | null = null;
+
+function clearMicro() {
+  microMarker?.remove();
+  microMarker = null;
+  if (map.getLayer('micro')) map.removeLayer('micro');
+  if (map.getSource('micro')) map.removeSource('micro');
+}
+
+/** Colora i punti della zona adatti alla specie per morfologia e indica il punto migliore. */
+async function showMicro(k: number, sp: Species) {
+  if (!grid) return;
+  let r;
+  try {
+    r = await computeMicro(cellBounds(grid, k), sp.id);
+  } catch {
+    if (selectedCell === k) $('#micro-box')?.remove();
+    return;
+  }
+  if (selectedCell !== k || state.species !== sp.id) return;
+  clearMicro();
+  map.addSource('micro', { type: 'image', url: r.canvas.toDataURL(), coordinates: r.coordinates });
+  map.addLayer({ id: 'micro', type: 'raster', source: 'micro', paint: { 'raster-opacity': 0.85, 'raster-resampling': 'linear', 'raster-fade-duration': 0 } },
+    map.getLayer('cells-sel') ? 'cells-sel' : undefined);
+  if (r.best) {
+    const el = document.createElement('div');
+    el.className = 'micro-pin';
+    el.textContent = '📍';
+    el.title = 'Punto migliore della zona';
+    microMarker = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([r.best.lon, r.best.lat]).addTo(map);
+  }
+  const box = document.querySelector('#micro-box');
+  if (!box) return;
+  const pct = Math.round(r.share * 100);
+  box.innerHTML = r.where
+    ? `<p>Per il <b>${esc(sp.name.toLowerCase().replace('tartufo ', ''))}</b> i punti più adatti sono <b>${esc(r.where)}</b>
+        (<span class="micro-swatch"></span> in verde sulla mappa, ${pct}% della zona).</p>
+       ${r.best ? `<div class="btn-row"><a class="btn primary" href="https://www.google.com/maps/dir/?api=1&destination=${r.best.lat.toFixed(5)},${r.best.lon.toFixed(5)}" target="_blank" rel="noopener">📍 Portami al punto migliore</a></div>` : ''}
+       <p class="muted small">La specie preferisce: ${esc(MICRO_WANTS[sp.id] ?? '')}. Calcolo sulla forma del terreno (pixel di circa 30 m): controlla sul satellite che lì ci sia il bosco adatto.</p>`
+    : `<p class="muted">In questa zona la forma del terreno non ha punti particolarmente adatti alla specie (${esc(MICRO_WANTS[sp.id] ?? '')}).</p>`;
 }
 
 /** Le zone migliori di un comune (per la scheda del comune). */
@@ -630,6 +677,7 @@ function renderZoneRanking() {
 
 async function selectComune(id: string, fly = false) {
   selectedCell = null;
+  clearMicro();
   if (map.getLayer('cells-sel')) map.setFilter('cells-sel', ['==', ['get', 'k'], -1]);
   state.selected = id;
   map.setFilter('comuni-sel', ['==', ['get', 'id'], id]);
@@ -643,6 +691,7 @@ async function selectComune(id: string, fly = false) {
 function closeSheet() {
   state.selected = null;
   selectedCell = null;
+  clearMicro();
   if (map.getLayer('cells-sel')) map.setFilter('cells-sel', ['==', ['get', 'k'], -1]);
   map.setFilter('comuni-sel', ['==', ['get', 'id'], '']);
   $('#sheet').classList.remove('open');
