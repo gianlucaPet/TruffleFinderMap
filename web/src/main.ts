@@ -295,6 +295,7 @@ function buildControls() {
   document.querySelectorAll<HTMLButtonElement>('nav button').forEach(b =>
     b.addEventListener('click', () => showTab(b.dataset.tab!)));
   $('#sheet-close').addEventListener('click', closeSheet);
+  bindSheetDrag();
   $('#search').addEventListener('input', renderRanking);
   document.querySelectorAll<HTMLButtonElement>('.rank-toggle button').forEach(b =>
     b.addEventListener('click', () => { state.rankBy = b.dataset.rank as State['rankBy']; saveState(); renderRanking(); }));
@@ -688,7 +689,59 @@ async function selectComune(id: string, fly = false) {
   }
 }
 
+/** Altezza della scheda abbassata che resta visibile (maniglia e titolo). */
+const SHEET_PEEK = 92;
+
+function setSheetCollapsed(c: boolean) {
+  const sh = $('#sheet');
+  sh.classList.toggle('collapsed', c);
+  $('#sheet-min').setAttribute('aria-label', c ? 'Alza la scheda' : 'Abbassa la scheda');
+  if (c) sh.scrollTop = 0;
+}
+
+/** Scheda trascinabile: giù col dito per vedere la mappa (resta un bordino col titolo), su per rialzarla. */
+function bindSheetDrag() {
+  const sh = $('#sheet');
+  let y0 = 0, dy = 0, dragging = false, fromCollapsed = false;
+  $('#sheet-min').addEventListener('click', e => { e.stopPropagation(); setSheetCollapsed(!sh.classList.contains('collapsed')); });
+  sh.addEventListener('touchstart', e => {
+    if (window.innerWidth >= 900 || (e.target as HTMLElement).closest('button, a, input, select')) { dragging = false; return; }
+    y0 = e.touches[0].clientY;
+    dy = 0;
+    fromCollapsed = sh.classList.contains('collapsed');
+    dragging = fromCollapsed || sh.scrollTop <= 0;
+  }, { passive: true });
+  sh.addEventListener('touchmove', e => {
+    if (!dragging) return;
+    dy = e.touches[0].clientY - y0;
+    // scheda aperta e dito verso l'alto: è il normale scorrimento del contenuto
+    if (!fromCollapsed && dy < 0) { dragging = false; sh.style.transition = ''; sh.style.transform = ''; return; }
+    if (e.cancelable) e.preventDefault();
+    sh.style.transition = 'none';
+    const base = fromCollapsed ? sh.offsetHeight - SHEET_PEEK : 0;
+    sh.style.transform = `translateY(${Math.min(sh.offsetHeight - SHEET_PEEK, Math.max(0, base + dy))}px)`;
+  }, { passive: false });
+  const end = () => {
+    if (!dragging) return;
+    dragging = false;
+    sh.style.transition = '';
+    sh.style.transform = '';
+    if (!fromCollapsed && dy > 60) setSheetCollapsed(true);
+    else if (fromCollapsed && dy < -30) setSheetCollapsed(false);
+  };
+  sh.addEventListener('touchend', end);
+  sh.addEventListener('touchcancel', end);
+  // un tocco sul bordino della scheda abbassata la rialza
+  sh.addEventListener('click', e => {
+    if (sh.classList.contains('collapsed') && !(e.target as HTMLElement).closest('#sheet-close')) {
+      e.preventDefault();
+      setSheetCollapsed(false);
+    }
+  }, true);
+}
+
 function closeSheet() {
+  setSheetCollapsed(false);
   state.selected = null;
   selectedCell = null;
   clearMicro();
