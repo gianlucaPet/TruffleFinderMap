@@ -1,5 +1,5 @@
 {
-  "_note": "Classificazione delle unità geologiche/pedologiche in classi di terreno. Nel testo descrittivo di ogni poligono vince la parola chiave che compare PRIMA. Le parole sono in minuscolo e cercate come sottostringhe. 'skip' esclude il poligono (aree urbane, acque).",
+  "_note": "Classificazione delle unità geologiche/pedologiche in classi di terreno. Nel testo descrittivo di ogni poligono vince la parola chiave che compare PRIMA; se una seconda classe compare entro 40 caratteri nello stesso campo (es. 'marnoso-arenacea') la roccia è mista: 60% alla prima, 40% alla seconda. Le parole sono in minuscolo e cercate come sottostringhe. 'skip' esclude il poligono (aree urbane, acque).",
   "skip": [
     "antropic",
     "non rilevabile",

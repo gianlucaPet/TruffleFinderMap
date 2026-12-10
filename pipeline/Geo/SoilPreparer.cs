@@ -72,22 +72,46 @@ public sealed class SoilPreparer(Action<string> log)
         log($"Terreno scritto per {n}/{comuni.Count} comuni in {paths.ComuniFile}");
     }
 
-    /// <summary>Classe del testo: vince la parola chiave che compare per prima. Null = da escludere o sconosciuta.</summary>
-    public string? Classify(string text, double area = 0)
+    /// <summary>Distanza massima (caratteri) tra la prima e la seconda classe perché la roccia sia considerata "mista".</summary>
+    private const int MixWindow = 40;
+
+    /// <summary>
+    /// Classi del testo. Vince la parola chiave che compare per prima. Se una seconda classe diversa compare subito dopo,
+    /// nello stesso campo (es. "marnoso-arenacea", "calcari marnosi", "argille e sabbie"), la roccia è mista:
+    /// 60% alla prima, 40% alla seconda. Null = da escludere o sconosciuta.
+    /// </summary>
+    public IReadOnlyDictionary<string, double>? ClassifyMix(string text, double area = 0)
     {
         var t = text.ToLowerInvariant();
         if (_map.Skip.Any(t.Contains)) return null;
-        string? best = null;
-        int bestPos = int.MaxValue;
+        var hits = new List<(int Pos, string Cls)>();
         foreach (var (cls, words) in _map.Classes)
+        {
+            int pos = int.MaxValue;
             foreach (var w in words)
             {
                 int i = t.IndexOf(w, StringComparison.Ordinal);
-                if (i >= 0 && i < bestPos) { bestPos = i; best = cls; }
+                if (i >= 0 && i < pos) pos = i;
             }
-        if (best is null && area > 0) _unclassified.AddOrUpdate(text, area, (_, v) => v + area);
-        return best;
+            if (pos != int.MaxValue) hits.Add((pos, cls));
+        }
+        if (hits.Count == 0)
+        {
+            if (area > 0) _unclassified.AddOrUpdate(text, area, (_, v) => v + area);
+            return null;
+        }
+        hits.Sort();
+        var first = hits[0];
+        int bar = t.IndexOf('|', first.Pos);
+        int limit = Math.Min(first.Pos + MixWindow, bar < 0 ? int.MaxValue : bar);
+        var second = hits.Skip(1).FirstOrDefault(h => h.Pos <= limit);
+        return second.Cls is null
+            ? new Dictionary<string, double> { [first.Cls] = 1 }
+            : new Dictionary<string, double> { [first.Cls] = 0.6, [second.Cls] = 0.4 };
     }
+
+    /// <summary>Chiave testuale stabile di una distribuzione di classi (per i raster).</summary>
+    public static string Key(IReadOnlyDictionary<string, double> mix) => string.Join(',', mix.Select(x => $"{x.Key}:{x.Value}"));
 
     private Dictionary<string, Dictionary<string, double>> RunOverlay(
         IEnumerable<(string Id, string Region, Geometry Geom)> comuni, ProjNet.CoordinateSystems.CoordinateSystem crs,
@@ -97,8 +121,8 @@ public sealed class SoilPreparer(Action<string> log)
         var cache = new ConcurrentDictionary<string, IReadOnlyDictionary<string, double>?>();
         overlay.AddAllRings(polys.Select(p =>
         {
-            var cls = cache.GetOrAdd(p.Text, t => Classify(t) is { } c ? new Dictionary<string, double> { [c] = 1 } : null);
-            if (cls is null) Classify(p.Text, RingArea(p.Rec.Rings));
+            var cls = cache.GetOrAdd(p.Text, t => ClassifyMix(t));
+            if (cls is null) ClassifyMix(p.Text, RingArea(p.Rec.Rings));
             return (p.Rec.Rings, p.Rec.Env, cls ?? (IReadOnlyDictionary<string, double>)new Dictionary<string, double>());
         }), log);
         return overlay.Areas();

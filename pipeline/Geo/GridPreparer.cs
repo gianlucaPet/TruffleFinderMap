@@ -306,7 +306,7 @@ public sealed class GridPreparer(Action<string> log)
             var text = sst.TryGetValue(r.Attr["sst"], out var d) && d.Contains("substrat", StringComparison.OrdinalIgnoreCase) ? SoilPreparer.Substrate(d)
                 : sistGeo.TryGetValue(r.Attr["sist_geo"], out var g) ? SoilPreparer.Substrate(g)
                 : r.Attr["sst"] is "URB" ? "urbanizzato" : r.Attr["sst"];
-            if (soil.Classify(text) is { } cls) raster.FillRings(r.Rings, raster.Id(cls, () => new Dictionary<string, double> { [cls] = 1 }));
+            if (soil.ClassifyMix(text) is { } mix) raster.FillRings(r.Rings, raster.Id(SoilPreparer.Key(mix), () => mix));
         });
     }
 
@@ -315,7 +315,7 @@ public sealed class GridPreparer(Action<string> log)
         log($"Geologia: {Path.GetFileName(shp)}…");
         Parallel.ForEach(ShpRings.Read(shp, fields), r =>
         {
-            if (soil.Classify(text(r.Attr)) is { } cls) raster.FillRings(r.Rings, raster.Id(cls, () => new Dictionary<string, double> { [cls] = 1 }));
+            if (soil.ClassifyMix(text(r.Attr)) is { } mix) raster.FillRings(r.Rings, raster.Id(SoilPreparer.Key(mix), () => mix));
         });
     }
 
