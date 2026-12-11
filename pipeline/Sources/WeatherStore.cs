@@ -59,11 +59,14 @@ public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<str
 
         var comuneCoarse = comuni.ToDictionary(c => c.Id, c => CellKey(c.Lat, c.Lon, CoarseStep));
         var result = new Dictionary<string, WeatherSeries>();
+        var shifts = new List<double>();
         for (int i = 0; i < fine.Count; i++)
         {
             var cell = fine[i];
             var cache = daily[cell.Key];
-            var normals = NormalsFor(cell, comuneCoarse, climByCoarse) ?? NormalsFromDaily(cache);
+            var coarseNormals = NormalsFor(cell, comuneCoarse, climByCoarse);
+            var normals = coarseNormals is null ? NormalsFromDaily(cache) : Calibrate(coarseNormals, cache);
+            if (coarseNormals is not null) shifts.Add(normals[6].TMean - coarseNormals[6].TMean);
             var series = new WeatherSeries(normals);
 
             for (int d = 0; d < cache.Rain.Count; d++)
@@ -90,6 +93,8 @@ public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<str
 
             result[cell.Key] = series;
         }
+        if (shifts.Count > 0)
+            log($"Normali allineate ai punti meteo: {shifts.Count} celle, scarto di temperatura medio {shifts.Average(Math.Abs):0.0} °C, massimo {shifts.Max(Math.Abs):0.0} °C");
         return result;
     }
 
@@ -180,6 +185,43 @@ public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<str
         }
         return result;
     }
+
+    /// <summary>
+    /// Le normali vengono da una cella larga (altro punto, spesso a un'altra quota: fino a 5–6 °C di scarto).
+    /// Le allinea alla cella fine con i mesi completi dell'archivio giornaliero: temperatura spostata dello scarto medio,
+    /// pioggia corretta per metà del rapporto (20 mesi risentono delle annate secche o piovose).
+    /// </summary>
+    public static MonthlyWeather[] Calibrate(MonthlyWeather[] normals, IReadOnlyList<(DateOnly Date, double Rain, double TMean)> days)
+    {
+        double dT = 0, rain = 0, nRain = 0;
+        int months = 0;
+        foreach (var g in days.GroupBy(d => (d.Date.Year, d.Date.Month)))
+        {
+            int dim = DateTime.DaysInMonth(g.Key.Year, g.Key.Month);
+            int n = g.Count();
+            if (n < dim - 2) continue;
+            var norm = normals[g.Key.Month - 1];
+            dT += g.Average(d => d.TMean) - norm.TMean;
+            rain += g.Sum(d => d.Rain) * dim / n;
+            nRain += norm.Rain;
+            months++;
+        }
+        if (months < 12) return normals;
+        dT /= months;
+        double k = nRain > 0 ? Math.Clamp(1 + 0.5 * (rain / nRain - 1), 0.75, 1.3) : 1;
+        return normals.Select(m => m with
+        {
+            Rain = Math.Round(m.Rain * k, 1),
+            TMean = Math.Round(m.TMean + dT, 1),
+            TMinAbs = Math.Round(m.TMinAbs + dT, 1),
+        }).ToArray();
+    }
+
+    private static MonthlyWeather[] Calibrate(MonthlyWeather[] normals, DailyCache cache) =>
+        Calibrate(normals, Enumerable.Range(0, cache.Rain.Count)
+            .Where(i => cache.Rain[i] is not null && cache.TMean[i] is not null)
+            .Select(i => (cache.Start.AddDays(i), cache.Rain[i]!.Value, cache.TMean[i]!.Value))
+            .ToList());
 
     private static MonthlyWeather[]? NormalsFor(Cell fine, Dictionary<string, string> comuneCoarse, Dictionary<string, MonthlyWeather[]> clim)
     {

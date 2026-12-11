@@ -33,6 +33,23 @@ public sealed class WeatherSeries
 
     public MonthlyWeather Normal(int month) => _normals[month - 1];
 
+    /// <summary>Gradiente termico medio con la quota (°C per metro): circa -0,65 °C ogni 100 m.</summary>
+    public const double LapseRate = -0.0065;
+
+    /// <summary>
+    /// Copia della serie con le temperature spostate di dT °C (pioggia invariata): il meteo di una zona
+    /// più alta o più bassa del punto meteo. dT = 0 restituisce la serie stessa.
+    /// </summary>
+    public WeatherSeries Shifted(double dT)
+    {
+        if (dT == 0) return this;
+        MonthlyWeather M(MonthlyWeather m) => m with { TMean = Math.Round(m.TMean + dT, 1), TMinAbs = Math.Round(m.TMinAbs + dT, 1) };
+        var r = new WeatherSeries(_normals.Select(M).ToArray());
+        foreach (var (d, day) in _daily) r._daily[d] = day with { TMean = day.TMean + dT, TMin = day.TMin + dT };
+        foreach (var (k, m) in _seasonal) r._seasonal[k] = M(m);
+        return r;
+    }
+
     public IReadOnlyDictionary<DateOnly, DailyWeather> Daily => _daily;
 
     public void SetDay(DateOnly date, DailyWeather day) => _daily[date] = day;

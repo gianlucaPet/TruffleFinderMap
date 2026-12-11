@@ -10,6 +10,7 @@ using NetTopologySuite.Index.Strtree;
 using ProjNet.CoordinateSystems;
 using ProjNet.CoordinateSystems.Transformations;
 using TartufoMap.Pipeline.Model;
+using TartufoMap.Pipeline.Sources;
 
 namespace TartufoMap.Pipeline.Geo;
 
@@ -60,6 +61,9 @@ public sealed class GridPreparer(Action<string> log)
 
         // 2. DEM
         var dem = await Dem.LoadAsync(env.MinX - 0.05, env.MinY - 0.05, env.MaxX + 0.05, env.MaxY + 0.05, Path.Combine(paths.CacheDir, "dem"), _http, log);
+        // quota dei punti meteo (celle fini Open-Meteo): serve a correggere la temperatura con la quota di ogni cella
+        var weatherElev = WeatherStore.BuildCells(Json.Read<List<Comune>>(paths.ComuniFile), WeatherStore.FineStep)
+            .ToDictionary(w => w.Key, w => dem.IndexOf(w.Point.Lon, w.Point.Lat) is var k and >= 0 ? Math.Max(0, Math.Round(dem.Elev[k])) : 0);
 
         // 3. raster di uso del suolo e terreno
         var soilClassifier = new SoilPreparer(log).Load(paths);
@@ -119,7 +123,7 @@ public sealed class GridPreparer(Action<string> log)
                 }
             // DEM: pixel con centro nella cella
             var elev = new List<float>();
-            int n = 0, su = 0, no = 0, fl = 0, wa = 0, ea = 0, we = 0;
+            int n = 0, su = 0, no = 0, fl = 0, wa = 0, ea = 0, we = 0, im = 0;
             double sl = 0;
             int x0 = (int)Math.Floor(Dem.LonToPx(wLon)) - dem.Px0, x1 = (int)Math.Floor(Dem.LonToPx(wLon + Dlon)) - dem.Px0;
             int y0 = (int)Math.Floor(Dem.LatToPy(sLat + Dlat)) - dem.Py0, y1 = (int)Math.Floor(Dem.LatToPy(sLat)) - dem.Py0;
@@ -138,6 +142,7 @@ public sealed class GridPreparer(Action<string> log)
                     else if (s >= 5 && asp > 67.5 && asp < 112.5) ea++;
                     else if (s >= 5 && asp > 247.5 && asp < 292.5) we++;
                     if (dem.NearWater[k]) wa++;
+                    if (dem.Channel[k]) im++;
                 }
             elev.Sort();
             double Q(double q) => elev.Count == 0 ? 0 : Math.Round(elev[(int)Math.Min(elev.Count - 1, q * elev.Count)]);
@@ -160,7 +165,7 @@ public sealed class GridPreparer(Action<string> log)
                 I = i, J = j, C = c,
                 E = [Q(0.1), Q(0.5), Q(0.9)],
                 Sl = n == 0 ? 0 : Math.Round(sl / n, 1),
-                Su = R2(su), No = R2(no), Fl = R2(fl), Wa = R2(wa), Ea = R2(ea), We = R2(we),
+                Su = R2(su), No = R2(no), Fl = R2(fl), Wa = R2(wa), Ea = R2(ea), We = R2(we), Im = R2(im),
                 Lc = Norm(lc, nlc),
                 So = Norm(so, nso),
                 Loc = best,
@@ -172,6 +177,7 @@ public sealed class GridPreparer(Action<string> log)
             Lon0 = lon0, Lat0 = lat0, Dlon = Dlon, Dlat = Dlat,
             Localities = locNames,
             Cells = [.. result],
+            WeatherElev = weatherElev,
         });
         log($"Scritto grid.json: {result.Length} celle, {result.Count(r => r.Lc is null)} senza uso del suolo, {result.Count(r => r.So is null)} senza terreno");
     }

@@ -132,6 +132,80 @@ public class ScoringEngineTests
     }
 
     [Fact]
+    public void Cella_InCittaOSulLago_HabitatQuasiNullo_CampagnaConSiepi_UnFondo()
+    {
+        var c = Comune(300, "*");
+        GridCell Cell(Dictionary<string, double> lc) => new()
+        {
+            C = c.Id, E = [250, 300, 350], Wa = 0.3, Su = 0.3, No = 0.3, Fl = 0.2,
+            Lc = lc, So = new() { ["marnoso"] = 1.0 },
+        };
+        var citta = ScoringEngine.CellHabitat(Cell(new() { ["111"] = 0.95, ["511"] = 0.05 }), c, Sp("magnatum"));
+        var lago = ScoringEngine.CellHabitat(Cell(new() { ["512"] = 1.0 }), c, Sp("magnatum"));
+        var campi = ScoringEngine.CellHabitat(Cell(new() { ["211"] = 1.0 }), c, Sp("magnatum"));
+        Assert.True(citta < 0.05, $"città {citta}");
+        Assert.Equal(0, lago, 3);
+        Assert.InRange(campi, 0.15, 0.3);
+    }
+
+    [Fact]
+    public void Bianco_BoschettiEFossiNellaCampagna_BastanoPerUnaZonaPiena()
+    {
+        // il bianco vive in strisce di bosco lungo i fossi: il 20% di bosco nella cella è già habitat pieno
+        var lc = new Dictionary<string, double> { ["311"] = 0.2, ["210"] = 0.8 };
+        Assert.Equal(1.0, ScoringEngine.Cover(lc, Sp("magnatum")), 3);
+        Assert.True(ScoringEngine.Cover(lc, Sp("melanosporum")) < 0.6);
+    }
+
+    [Fact]
+    public void Acqua_FossiMinoriContano_MaMenoDeiTorrenti()
+    {
+        GridCell Cell(double wa, double im) => new() { C = "x", E = [300], Wa = wa, Im = im };
+        Assert.Equal(0, ScoringEngine.WaterShare(Cell(0, 0)), 3);
+        Assert.Equal(0.7, ScoringEngine.WaterShare(Cell(0, 0.12)), 3);
+        Assert.Equal(1, ScoringEngine.WaterShare(Cell(0.3, 0.12)), 3);
+        Assert.Equal(0.7, ScoringEngine.WaterShare(Cell(0.15, 0.2)), 3); // il massimo dei due, non la somma
+    }
+
+    [Fact]
+    public void ZonaNota_SfumataAiConfini()
+    {
+        Assert.Equal(1.0, ScoringEngine.KnownFactor(1), 3);
+        Assert.Equal(0.75, ScoringEngine.KnownFactor(0), 3);
+        Assert.Equal(0.875, ScoringEngine.KnownFactor(0.5), 3);
+    }
+
+    [Fact]
+    public void MeteoSpostatoInQuota_TemperatureCalano_PioggiaUguale()
+    {
+        var w = new WeatherSeries(Normals);
+        var day = new DateOnly(2026, 7, 10);
+        w.SetDay(day, new DailyWeather(12, 24, 16, DataSource.Observed));
+        var su = w.Shifted(500 * WeatherSeries.LapseRate); // 500 m più in alto: -3,25 °C
+        Assert.Equal(20.75, su.Daily[day].TMean, 2);
+        Assert.Equal(12.75, su.Daily[day].TMin, 2);
+        Assert.Equal(12, su.Daily[day].Rain);
+        Assert.Equal(Math.Round(Normals[0].TMean - 3.25, 1), su.Normal(1).TMean, 1);
+        Assert.Same(w, w.Shifted(0));
+    }
+
+    [Fact]
+    public void NormaliDellaCellaLarga_AllineateAlPuntoMeteo()
+    {
+        // il punto meteo è 4 °C più freddo della cella larga e piove il 40% in più: temperatura allineata, pioggia a metà
+        var days = new List<(DateOnly, double, double)>();
+        for (var d = new DateOnly(2025, 1, 1); d < new DateOnly(2026, 7, 1); d = d.AddDays(1))
+        {
+            var n = Normals[d.Month - 1];
+            days.Add((d, n.Rain * 1.4 / DateTime.DaysInMonth(d.Year, d.Month), n.TMean - 4));
+        }
+        var cal = Sources.WeatherStore.Calibrate(Normals, days);
+        Assert.Equal(Normals[6].TMean - 4, cal[6].TMean, 1);
+        Assert.Equal(Normals[0].TMinAbs - 4, cal[0].TMinAbs, 1);
+        Assert.Equal(Normals[6].Rain * 1.2, cal[6].Rain, 0);
+    }
+
+    [Fact]
     public void HabitatIdeale_ConMeteoIdeale_ArrivaA100()
     {
         var c = Comune(400, "melanosporum");

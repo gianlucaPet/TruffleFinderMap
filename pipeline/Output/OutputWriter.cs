@@ -21,6 +21,21 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
         var months = Enumerable.Range(-monthsBack, monthsBack + monthsAhead + 1).Select(i => current.AddMonths(i)).ToList();
         var monthKeys = months.Select(m => m.ToString("yyyy-MM")).ToList();
         var cellOf = comuni.ToDictionary(c => c.Id, c => WeatherStore.CellKey(c.Lat, c.Lon, WeatherStore.FineStep));
+        var gridFile = Path.Combine(paths.StaticDir, "grid.json");
+        var grid = File.Exists(gridFile) ? Json.Read<GridFile>(gridFile) : null;
+
+        // Meteo corretto per la quota: temperatura spostata di -0,65 °C ogni 100 m sopra il punto meteo (fasce da 100 m).
+        var shifted = new Dictionary<(string Key, int Band), WeatherSeries>();
+        int BandOf(string key, double elev) =>
+            grid?.WeatherElev?.TryGetValue(key, out var refElev) == true ? (int)Math.Round((elev - refElev) / 100) : 0;
+        WeatherSeries SeriesAt(string key, int band)
+        {
+            if (!shifted.TryGetValue((key, band), out var ws))
+                shifted[(key, band)] = ws = weatherByCell[key].Shifted(band * 100 * WeatherSeries.LapseRate);
+            return ws;
+        }
+        WeatherSeries ComuneSeries(Comune c) =>
+            SeriesAt(cellOf[c.Id], c.Elevations.Length == 0 ? 0 : BandOf(cellOf[c.Id], c.Elevations.Average()));
 
         // Punteggi per specie: una matrice comune × mese (0–100) + affidabilità.
         var details = comuni.ToDictionary(c => c.Id, _ => new Dictionary<string, object>());
@@ -35,7 +50,7 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
             string?[] keyPeriods = new string?[months.Count];
             foreach (var c in comuni)
             {
-                var w = weatherByCell[cellOf[c.Id]];
+                var w = ComuneSeries(c);
                 var results = months.Select(m => ScoringEngine.Score(c, s, w, m.Year, m.Month)).ToList();
                 scores[c.Id] = results.Select(r => (int)Math.Round(r.Score * 100)).ToArray();
                 weatherScores[c.Id] = results.Select(r => (int)Math.Round(r.Weather * 100)).ToArray();
@@ -89,7 +104,7 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
         for (var m = new DateOnly(chartStart.Year, chartStart.Month, 1); m <= months[^1]; m = m.AddMonths(1)) chartMonths.Add(m);
         foreach (var c in comuni)
         {
-            var w = weatherByCell[cellOf[c.Id]];
+            var w = ComuneSeries(c);
             var monthly = chartMonths.Select(m => w.Month(m.Year, m.Month)).ToList();
             var elev = c.Elevations.Length > 0 ? c.Elevations : [0];
             Json.Write(Path.Combine(paths.WebDataDir, "detail", c.Id + ".json"), new
@@ -120,7 +135,8 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
             });
         }
 
-        WriteGrid(comuni, species, weatherByCell, months, cellOf);
+        if (grid is null) log("grid.json assente: niente griglia da 1 km (esegui 'grid').");
+        else WriteGrid(grid, comuni, species, months, cellOf, BandOf, SeriesAt);
 
         File.Copy(paths.SpeciesFile, Path.Combine(paths.WebDataDir, "species.json"), overwrite: true);
         Json.Write(Path.Combine(paths.WebDataDir, "meta.json"), new
@@ -149,12 +165,9 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
     /// Griglia da ~1 km (se grid.json esiste): celle, habitat per specie (0–100), punteggio meteo per cella meteo e mese,
     /// dettaglio delle celle per comune. Il punteggio di una cella = habitat × meteo / 100, calcolato nell'app.
     /// </summary>
-    private void WriteGrid(List<Comune> comuni, List<Species> species, Dictionary<string, WeatherSeries> weatherByCell,
-        List<DateOnly> months, Dictionary<string, string> cellOf)
+    private void WriteGrid(GridFile grid, List<Comune> comuni, List<Species> species, List<DateOnly> months,
+        Dictionary<string, string> cellOf, Func<string, double, int> bandOf, Func<string, int, WeatherSeries> seriesAt)
     {
-        var gridFile = Path.Combine(paths.StaticDir, "grid.json");
-        if (!File.Exists(gridFile)) { log("grid.json assente: niente griglia da 1 km (esegui 'grid')."); return; }
-        var grid = Json.Read<GridFile>(gridFile);
         var dir = Path.Combine(paths.WebDataDir, "grid");
         Directory.CreateDirectory(Path.Combine(dir, "detail"));
         var byId = comuni.ToDictionary(c => c.Id);
@@ -162,16 +175,35 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
         var comuneIdx = comuneIds.Select((id, k) => (id, k)).ToDictionary(x => x.id, x => x.k);
         var cells = grid.Cells.Where(g => byId.ContainsKey(g.C)).ToList();
 
-        // cella meteo di ogni cella della griglia: quella del comune, così la scheda della zona e il dettaglio meteo coincidono
-        var wKeys = new List<string>();
-        var wIdx = new Dictionary<string, int>();
+        // meteo di ogni cella della griglia: la cella meteo del suo comune, alla fascia di quota (100 m) della cella
+        var wKeys = new List<(string Key, int Band)>();
+        var wIdx = new Dictionary<(string, int), int>();
         int WeatherOf(GridCell g)
         {
-            var key = cellOf[g.C];
+            var key = (cellOf[g.C], g.E.Length == 0 ? 0 : bandOf(cellOf[g.C], g.E[1]));
             if (!wIdx.TryGetValue(key, out var k)) { k = wKeys.Count; wKeys.Add(key); wIdx[key] = k; }
             return k;
         }
         var w = cells.Select(WeatherOf).ToArray();
+        static string WName((string Key, int Band) x) => $"{x.Key}@{x.Band}";
+
+        // "zona nota" sfumata: quota di celle in comuni noti entro 2 celle (~2 km), così il confine comunale non fa un gradino
+        var at = new Dictionary<(int, int), int>();
+        for (int k = 0; k < cells.Count; k++) at[(cells[k].I, cells[k].J)] = k;
+        double[] KnownShare(Species s)
+        {
+            var kn = cells.Select(g => byId[g.C].IsKnownFor(s.Id)).ToArray();
+            var r = new double[cells.Count];
+            for (int k = 0; k < cells.Count; k++)
+            {
+                int n = 0, yes = 0;
+                for (int di = -2; di <= 2; di++)
+                    for (int dj = -2; dj <= 2; dj++)
+                        if (at.TryGetValue((cells[k].I + di, cells[k].J + dj), out var q)) { n++; if (kn[q]) yes++; }
+                r[k] = (double)yes / n;
+            }
+            return r;
+        }
 
         static string B64<T>(T[] a) where T : struct => Convert.ToBase64String(System.Runtime.InteropServices.MemoryMarshal.AsBytes(a.AsSpan()));
         Json.Write(Path.Combine(dir, "cells.json"), new
@@ -181,7 +213,7 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
             i = B64(cells.Select(g => (short)g.I).ToArray()),
             j = B64(cells.Select(g => (short)g.J).ToArray()),
             c = B64(cells.Select(g => (ushort)comuneIdx[g.C]).ToArray()),
-            w = B64(w.Select(x => (byte)x).ToArray()),
+            w = B64(w.Select(x => (ushort)x).ToArray()),
             loc = B64(cells.Select(g => (ushort)(g.Loc < 0 ? ushort.MaxValue : g.Loc)).ToArray()),
             comuni = comuneIds,
             names = grid.Localities,
@@ -190,18 +222,19 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
         var any = comuni[0];
         foreach (var s in species)
         {
-            var hab = cells.Select(g => (byte)Math.Round(100 * ScoringEngine.CellHabitat(g, byId[g.C], s))).ToArray();
-            var weather = wKeys.ToDictionary(k => k, k => months
-                .Select(m => (int)Math.Round(100 * ScoringEngine.Score(any, s, weatherByCell[k], m.Year, m.Month).Weather)).ToArray());
-            Json.Write(Path.Combine(dir, $"{s.Id}.json"), new { h = B64(hab), weather, wcells = wKeys });
+            var known = KnownShare(s);
+            var hab = cells.Select((g, k) => (byte)Math.Round(100 * ScoringEngine.CellHabitat(g, byId[g.C], s, known[k]))).ToArray();
+            var weather = wKeys.ToDictionary(WName, k => months
+                .Select(m => (int)Math.Round(100 * ScoringEngine.Score(any, s, seriesAt(k.Key, k.Band), m.Year, m.Month).Weather)).ToArray());
+            Json.Write(Path.Combine(dir, $"{s.Id}.json"), new { h = B64(hab), weather, wcells = wKeys.Select(WName) });
         }
 
         foreach (var grp in cells.Select((g, k) => (g, k)).GroupBy(x => x.g.C))
             Json.Write(Path.Combine(dir, "detail", $"{grp.Key}.json"), grp.Select(x => new
             {
-                k = x.k, e = x.g.E, sl = x.g.Sl, su = x.g.Su, no = x.g.No, fl = x.g.Fl, wa = x.g.Wa, ea = x.g.Ea, we = x.g.We, lc = x.g.Lc, so = x.g.So,
+                k = x.k, e = x.g.E, sl = x.g.Sl, su = x.g.Su, no = x.g.No, fl = x.g.Fl, wa = x.g.Wa, im = x.g.Im, ea = x.g.Ea, we = x.g.We, lc = x.g.Lc, so = x.g.So,
             }));
-        log($"Griglia: {cells.Count} celle, {wKeys.Count} celle meteo");
+        log($"Griglia: {cells.Count} celle, {wKeys.Count} combinazioni cella meteo × fascia di quota");
     }
 
     private static string SourceCode(DataSource s) => s switch

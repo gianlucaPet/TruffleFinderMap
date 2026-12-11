@@ -2,13 +2,13 @@ import { getJson } from './util';
 
 export interface GridMeta {
   lon0: number; lat0: number; dlon: number; dlat: number; n: number;
-  i: Int16Array; j: Int16Array; c: Uint16Array; w: Uint8Array; loc: Uint16Array;
+  i: Int16Array; j: Int16Array; c: Uint16Array; w: Uint16Array; loc: Uint16Array;
   comuni: string[]; names: string[];
 }
 
 export interface GridSpecies { h: Uint8Array; weather: Record<string, number[]>; wcells: string[] }
 
-export interface CellDetail { k: number; e: number[]; sl: number; su: number; no: number; fl: number; wa: number; ea?: number; we?: number; lc: Record<string, number> | null; so: Record<string, number> | null }
+export interface CellDetail { k: number; e: number[]; sl: number; su: number; no: number; fl: number; wa: number; im?: number; ea?: number; we?: number; lc: Record<string, number> | null; so: Record<string, number> | null }
 
 function bytes(b64: string): Uint8Array {
   const s = atob(b64);
@@ -22,7 +22,7 @@ export async function loadGrid(): Promise<GridMeta> {
   return {
     ...r,
     i: new Int16Array(bytes(r.i).buffer), j: new Int16Array(bytes(r.j).buffer),
-    c: new Uint16Array(bytes(r.c).buffer), w: bytes(r.w), loc: new Uint16Array(bytes(r.loc).buffer),
+    c: new Uint16Array(bytes(r.c).buffer), w: new Uint16Array(bytes(r.w).buffer), loc: new Uint16Array(bytes(r.loc).buffer),
   };
 }
 
@@ -46,7 +46,7 @@ export function cellsGeoJson(g: GridMeta): GeoJSON.FeatureCollection {
   return { type: 'FeatureCollection', features };
 }
 
-/** Punteggio 0–100 della cella k nel mese idx: habitat × meteo della sua cella meteo. */
+/** Punteggio 0–100 della cella k nel mese idx: habitat × meteo della sua cella meteo (alla quota della cella). */
 export function cellScore(g: GridMeta, sp: GridSpecies, k: number, idx: number): number {
   const wk = sp.wcells[g.w[k]];
   const w = sp.weather[wk]?.[idx] ?? 0;
@@ -57,6 +57,31 @@ export function cellName(g: GridMeta, k: number, comuneName: string): string {
   const l = g.loc[k];
   const loc = l !== 65535 ? g.names[l] : null;
   return loc && loc.toLowerCase() !== comuneName.toLowerCase() ? `${loc} (${comuneName})` : comuneName;
+}
+
+/** Quota 0–1 di celle in comuni con presenza nota entro 2 celle (~2 km): come nella pipeline, sfuma il confine comunale. */
+let cellIndex: Map<number, number> | null = null;
+export function knownShare(g: GridMeta, k: number, known: Set<string>): number {
+  if (!cellIndex) {
+    cellIndex = new Map();
+    for (let q = 0; q < g.n; q++) cellIndex.set(g.i[q] * 100000 + g.j[q], q);
+  }
+  let n = 0, yes = 0;
+  for (let di = -2; di <= 2; di++)
+    for (let dj = -2; dj <= 2; dj++) {
+      const q = cellIndex.get((g.i[k] + di) * 100000 + g.j[k] + dj);
+      if (q === undefined) continue;
+      n++;
+      if (known.has(g.comuni[g.c[q]])) yes++;
+    }
+  return n ? yes / n : 0;
+}
+
+/** Quota di superficie dove un tartufo può crescere (esclusi urbano/artificiale 1xx, acque 5xx, spiagge, rocce, ghiacciai). */
+export function usable(lc: Record<string, number> | null): number {
+  if (!lc) return 1;
+  const off = Object.entries(lc).filter(([c]) => c[0] === '1' || c[0] === '5' || c === '331' || c === '332' || c === '335').reduce((a, [, f]) => a + f, 0);
+  return Math.max(0, Math.min(1, 1 - off));
 }
 
 export const loadCellDetails = (istat: string) => getJson<CellDetail[]>(`data/grid/detail/${istat}.json`);

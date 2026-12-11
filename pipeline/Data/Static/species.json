@@ -16,8 +16,9 @@
       "look": "Esterno liscio, giallo ocra o verdognolo, spesso irregolare e bitorzoluto. Interno da nocciola a marrone, con venature bianche sottili e fitte. Profumo intensissimo, agliaceo e di formaggio, con note di miele.",
       "tips": "Decide l'estate: con piogge regolari tra luglio e settembre l'annata è buona, dopo un'estate secca il raccolto crolla. Cerca dove l'umidità resta anche ad agosto, in mezzo all'erba e alle foglie ma vicino all'acqua.",
       "altitude": { "min": 0, "optLo": 50, "optHi": 600, "max": 800 },
-      "hostClasses": { "311": 1.0, "313": 0.7, "324": 0.5, "224": 0.6, "222": 0.2 },
-      "soilClasses": { "alluvionale": 1.0, "colluviale": 0.9, "marnoso": 0.9, "arenaceo": 0.7, "argilloso": 0.5, "sabbioso": 0.5, "calcareo": 0.35, "acido": 0.1 },
+      "hostClasses": { "311": 1.0, "313": 0.7, "324": 0.5, "224": 0.6, "222": 0.2, "243": 0.3 },
+      "fullCover": 0.2,
+      "soilClasses": { "alluvionale": 1.0, "colluviale": 0.9, "marnoso": 0.9, "arenaceo": 0.7, "sabbioso": 0.8, "argilloso": 0.6, "calcareo": 0.35, "acido": 0.1 },
       "topo": { "water": 0.45, "north": 0.15 },
       "windows": [
         { "label": "Piogge estive (giu–ago)", "anchor": "season", "from": -4, "to": -2, "rain": { "min": 60, "opt": 180 }, "maxDry": 25, "temp": { "min": 14, "optLo": 17, "optHi": 23, "max": 27 }, "weight": 3 },
@@ -39,8 +40,8 @@
       "where": "Sotto roverella, leccio, nocciolo e carpino nero, tra 300 e 1000 m. Forma la classica bruciata (pianello): intorno alla pianta c'è un'area quasi senza erba, segno che il tartufo è attivo.",
       "look": "Esterno nero, con piccole verruche poligonali. Interno nero-violaceo, con venature bianche finissime che all'aria diventano rossicce. Profumo intenso e fruttato, di sottobosco e cacao.",
       "tips": "Contano le piogge di fine estate (agosto–settembre) e un inverno senza gelate forti e lunghe. Cerca dentro e ai bordi delle bruciate, spesso a pochi centimetri di profondità.",
-      "altitude": { "min": 100, "optLo": 300, "optHi": 900, "max": 1100 },
-      "hostClasses": { "311": 1.0, "323": 0.8, "313": 0.7, "324": 0.6 },
+      "altitude": { "min": 100, "optLo": 300, "optHi": 1000, "max": 1300 },
+      "hostClasses": { "311": 1.0, "323": 0.8, "313": 0.7, "324": 0.6, "243": 0.3 },
       "soilClasses": { "calcareo": 1.0, "marnoso": 0.7, "colluviale": 0.5, "arenaceo": 0.3, "alluvionale": 0.25, "sabbioso": 0.25, "argilloso": 0.2, "acido": 0.0 },
       "topo": { "sunny": 0.4 },
       "windows": [
@@ -64,7 +65,7 @@
       "look": "Piccolo (in genere da nocciola a noce), esterno liscio da biancastro a ocra-rossiccio. Interno bruno-rossastro con poche venature bianche larghe. Odore agliaceo pungente, più forte con la maturazione.",
       "tips": "Serve un autunno e un inizio d'inverno piovosi. Da non confondere con il bianco pregiato: è più piccolo, l'interno è più rossiccio e l'odore più aspro.",
       "altitude": { "min": 0, "optLo": 0, "optHi": 700, "max": 1000 },
-      "hostClasses": { "312": 1.0, "313": 0.9, "311": 0.6, "324": 0.5 },
+      "hostClasses": { "312": 1.0, "313": 0.9, "311": 0.6, "324": 0.5, "243": 0.2 },
       "soilClasses": { "sabbioso": 1.0, "alluvionale": 0.7, "arenaceo": 0.7, "calcareo": 0.65, "marnoso": 0.6, "colluviale": 0.6, "argilloso": 0.4, "acido": 0.3 },
       "topo": { "flat": 0.15 },
       "windows": [
@@ -87,7 +88,7 @@
       "look": "Esterno nero con verruche grosse e piramidali (a punta). Interno nocciola chiaro con venature bianche ramificate. Profumo delicato, di nocciola e fungo.",
       "tips": "Contano le piogge di fine primavera e inizio estate (maggio–luglio). Raccolto abbondante e prezzo basso: è un buon tartufo per iniziare.",
       "altitude": { "min": 0, "optLo": 200, "optHi": 1200, "max": 1500 },
-      "hostClasses": { "311": 1.0, "313": 0.9, "312": 0.6, "324": 0.6 },
+      "hostClasses": { "311": 1.0, "313": 0.9, "312": 0.6, "324": 0.6, "243": 0.3 },
       "soilClasses": { "calcareo": 1.0, "marnoso": 0.9, "colluviale": 0.7, "arenaceo": 0.5, "alluvionale": 0.5, "sabbioso": 0.5, "argilloso": 0.4, "acido": 0.1 },
       "topo": { "sunny": 0.15 },
       "windows": [
@@ -110,7 +111,7 @@
       "look": "Esterno nero con verruche piramidali come lo scorzone. Interno più scuro, color cioccolato o nocciola scuro, con venature bianche. Profumo più intenso e persistente, di nocciola tostata.",
       "tips": "Conta che l'estate non sia troppo secca e che l'autunno sia piovoso. Spesso si trova negli stessi posti dello scorzone estivo, qualche mese dopo.",
       "altitude": { "min": 200, "optLo": 400, "optHi": 1200, "max": 1500 },
-      "hostClasses": { "311": 1.0, "313": 0.9, "312": 0.5, "324": 0.6 },
+      "hostClasses": { "311": 1.0, "313": 0.9, "312": 0.5, "324": 0.6, "243": 0.3 },
       "soilClasses": { "calcareo": 1.0, "marnoso": 0.9, "colluviale": 0.7, "arenaceo": 0.5, "alluvionale": 0.4, "sabbioso": 0.4, "argilloso": 0.4, "acido": 0.1 },
       "topo": { "north": 0.15 },
       "windows": [
@@ -132,8 +133,8 @@
       "where": "Sotto roverella, cerro, nocciolo, carpino e tiglio, su terreni calcarei e marnosi un po' argillosi. Può formare bruciate meno nette di quelle del pregiato.",
       "look": "Esterno nero con verruche piccole. Interno grigio-nerastro, con venature bianche più larghe e rade che non diventano rossicce all'aria. Odore muschiato, meno fine del pregiato, con note di noce moscata e rapa.",
       "tips": "Conta un autunno piovoso. Si distingue dal pregiato tagliandolo: interno grigio con venature larghe, non nero-violaceo con venature fini.",
-      "altitude": { "min": 0, "optLo": 200, "optHi": 900, "max": 1100 },
-      "hostClasses": { "311": 1.0, "313": 0.8, "324": 0.6 },
+      "altitude": { "min": 0, "optLo": 200, "optHi": 1000, "max": 1200 },
+      "hostClasses": { "311": 1.0, "313": 0.8, "324": 0.6, "243": 0.3 },
       "soilClasses": { "marnoso": 1.0, "calcareo": 0.9, "colluviale": 0.8, "alluvionale": 0.6, "argilloso": 0.6, "arenaceo": 0.4, "sabbioso": 0.3, "acido": 0.05 },
       "topo": { "water": 0.2, "north": 0.15 },
       "windows": [
@@ -157,7 +158,8 @@
       "look": "Esterno nero-rossiccio, con verruche piccolissime, quasi liscio al tatto. Interno bruno-violaceo con venature bianche. Profumo agliaceo, che ricorda un po' il bianco.",
       "tips": "Conta che l'estate sia piovosa, come per il bianco. È poco conosciuto ma pregiato: dove trovi il bianco, vale la pena cercare anche lui.",
       "altitude": { "min": 0, "optLo": 50, "optHi": 600, "max": 800 },
-      "hostClasses": { "311": 1.0, "313": 0.7, "324": 0.5, "224": 0.5 },
+      "hostClasses": { "311": 1.0, "313": 0.7, "324": 0.5, "224": 0.5, "243": 0.3 },
+      "fullCover": 0.2,
       "soilClasses": { "alluvionale": 1.0, "colluviale": 0.8, "argilloso": 0.8, "marnoso": 0.8, "arenaceo": 0.4, "sabbioso": 0.4, "calcareo": 0.3, "acido": 0.05 },
       "topo": { "water": 0.4 },
       "windows": [

@@ -28,6 +28,8 @@ export interface Species {
   hostClasses: Record<string, number>;
   soilClasses?: Record<string, number>;
   topo?: Record<string, number>;
+  /** Copertura di bosco simbionte che vale "piena" (default 0,35). */
+  fullCover?: number;
   windows: { label: string }[];
 }
 

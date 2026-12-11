@@ -24,6 +24,8 @@ public sealed class Dem
     public float[] Aspect { get; private set; } = [];
     /// <summary>Pixel entro ~110 m da un corso d'acqua con bacino ≥ 2 km².</summary>
     public bool[] NearWater { get; private set; } = [];
+    /// <summary>Pixel di impluvio: fossi e vallecole con bacino ≥ 0,25 km² (senza allargamento).</summary>
+    public bool[] Channel { get; private set; } = [];
 
     private Dem(int px0, int py0, int w, int h, float[] elev) { Px0 = px0; Py0 = py0; W = w; H = h; Elev = elev; }
 
@@ -155,6 +157,9 @@ public sealed class Dem
         // soglia: bacino ≥ 2 km² (a ~110 m/px circa 165 pixel), solo su terra
         double px = PixelMeters(43.3);
         int threshold = (int)Math.Ceiling(2e6 / (px * px));
+        int small = (int)Math.Ceiling(0.25e6 / (px * px));
+        Channel = new bool[n];
+        for (int i = 0; i < n; i++) Channel[i] = Elev[i] > 0 && acc[i] >= small;
         var stream = new bool[n];
         int streams = 0;
         for (int i = 0; i < n; i++)

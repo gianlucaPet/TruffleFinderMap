@@ -20,9 +20,10 @@ pipeline/ (.NET 10)  ── ogni notte ──►  web/public/data/*.json  ──
 
    La classificazione usa le parole chiave di `pipeline/Data/Static/lithology_map.json`; il comando elenca le unità non riconosciute. I dati grezzi restano in `pipeline/.cache/landcover` e `pipeline/.cache/soil`; i risultati vanno in `comuni.json`, che è versionato, quindi la CI non li riscarica.
 4. **Zone da circa 1 km** (`grid`, una volta): circa 40.000 celle (0,0125° × 0,009°) dentro i comuni. Per ogni cella si calcolano:
-   - quota (10°, 50° e 90° percentile), pendenza media, esposizione (quota al sole S, a nord, pianeggiante) e vicinanza ai corsi d'acqua. Vengono dal DEM Terrarium z10 (circa 110 m); il reticolo idrografico è ricavato dal deflusso (priority-flood + D8, bacino ≥ 2 km², fascia di circa 110 m);
+   - quota (10°, 50° e 90° percentile), pendenza media, esposizione (quota al sole S, a nord, pianeggiante) e vicinanza ai corsi d'acqua. Vengono dal DEM Terrarium z10 (circa 110 m); il reticolo idrografico è ricavato dal deflusso (priority-flood + D8, bacino ≥ 2 km², fascia di circa 110 m), più la quota di fossi e vallecole minori (bacino ≥ 0,25 km²);
    - uso del suolo e terreno, da raster a 100 m ottenuti dalle stesse carte regionali. Per la Toscana servono anche le geometrie: il WFS viene riscaricato a pagine, circa 15 minuti;
-   - la località abitata più vicina (GeoNames).
+   - la località abitata più vicina (GeoNames);
+   - la quota dei punti meteo (`weatherElev`), per correggere la temperatura di ogni cella con la sua quota.
 
    Il risultato è `pipeline/Data/Static/grid.json`. Il punteggio di una cella è habitat della cella × meteo, con il fattore `topo` di `species.json` (es. bianco: vicino all'acqua; nero: versanti al sole). L'app mostra le celle da zoom 10 in su, nella classifica "Zone di 1 km" e come "zone migliori" nella scheda del comune.
 5. **Meteo** (`run`, ogni giorno) da [Open-Meteo](https://open-meteo.com/):
@@ -31,10 +32,13 @@ pipeline/ (.NET 10)  ── ogni notte ──►  web/public/data/*.json  ──
    - previsione stagionale ECMWF SEAS5, circa 6 mesi, come anomalie mensili;
    - climatologia 2017–2024, scaricata una sola volta.
 
-   Il meteo è calcolato su celle da 0,25° (circa 25 km); la climatologia su celle da 0,5°. Tutto resta in cache in `pipeline/.cache`.
+   Il meteo è calcolato su celle da 0,25° (circa 25 km); la climatologia su celle da 0,5°, poi allineata al punto della cella fine con i mesi osservati (temperatura per intero, pioggia per metà): i due punti possono stare a quote molto diverse. Le temperature di ogni comune e di ogni zona da 1 km vengono poi riportate alla loro quota (−0,65 °C ogni 100 m, fasce da 100 m). Tutto resta in cache in `pipeline/.cache`.
 6. **Punteggio** (`pipeline/Scoring/ScoringEngine.cs`): `punteggio = habitat × meteo`.
-   - **Habitat** = quota adatta × (0,25 + 0,75 × bosco simbionte) × (0,4 + 0,6 × terreno adatto) × (zona nota ? 1 : 0,75).
-     - Il bosco è pieno quando le piante simbionti pesate coprono almeno il 35% del comune (`hostClasses` in `species.json`).
+   - **Habitat** = quota adatta × (0,25 × terreno utilizzabile + 0,75 × bosco simbionte) × (0,4 + 0,6 × terreno adatto) × (0,75 + 0,25 × zona nota).
+     - Terreno utilizzabile = tutto tranne aree urbane, acque, spiagge, rocce nude e ghiacciai: lì l'habitat va a zero.
+     - Il bosco è pieno quando le piante simbionti pesate coprono almeno il 35% della superficie (`hostClasses` in `species.json`; per bianco e nero liscio `fullCover` 20%, perché vivono in strisce di bosco lungo fossi e golene). "Colture con spazi naturali" (243) conta in parte: nella CORINE dell'Umbria lì dentro finiscono i boschetti.
+     - Nelle zone da 1 km "zona nota" è la quota di celle in comuni noti entro circa 2 km, così il confine comunale non crea un gradino.
+     - Acqua (fattore `topo`): piena con il 30% della cella vicino a torrenti; fossi e vallecole minori valgono fino a 0,7.
      - Il terreno è pieno quando l'idoneità media pesata è almeno 0,75 (`soilClasses`).
      - 100 = quota giusta, bosco e terreno ideali, zona nota e meteo perfetto.
    - **Meteo**: per ogni "finestra critica" della specie (es. pioggia giu–ago per il bianco) si valutano pioggia, giorni secchi consecutivi, temperatura e gelate. Il fattore peggiore pesa di più.

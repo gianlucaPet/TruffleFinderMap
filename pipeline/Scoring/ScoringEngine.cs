@@ -29,8 +29,30 @@ public static class ScoringEngine
     private const double Floor = 0.05;
     private static readonly CultureInfo It = CultureInfo.GetCultureInfo("it-IT");
 
-    /// <summary>Copertura di simbionti che consideriamo "piena" (35% della superficie comunale).</summary>
+    /// <summary>Copertura di simbionti che consideriamo "piena" (35% della superficie), se la specie non ne indica un'altra.</summary>
     public const double FullCoverFraction = 0.35;
+
+    /// <summary>Peso del "fondo" di habitat su terreno aperto (siepi, filari, alberi sparsi) rispetto al bosco simbionte.</summary>
+    private const double OpenGround = 0.25;
+
+    /// <summary>
+    /// Quota di superficie dove un tartufo può crescere: esclusi aree urbane e artificiali (1xx), acque (5xx),
+    /// spiagge, rocce nude e ghiacciai (331, 332, 335).
+    /// </summary>
+    public static double Usable(IReadOnlyDictionary<string, double>? lc) =>
+        lc is null ? 1 : Math.Clamp(1 - lc.Where(x => x.Key[0] is '1' or '5' || x.Key is "331" or "332" or "335").Sum(x => x.Value), 0, 1);
+
+    /// <summary>Bosco simbionte 0–1: somma pesata delle classi ospiti, piena oltre la copertura "piena" della specie.</summary>
+    public static double Cover(IReadOnlyDictionary<string, double>? lc, Species s) => lc is null
+        ? DefaultCover
+        : Math.Clamp(s.HostClasses.Sum(h => lc.GetValueOrDefault(h.Key) * h.Value) / (s.FullCover ?? FullCoverFraction), 0, 1);
+
+    /// <summary>Fattore di uso del suolo: un fondo sul terreno utilizzabile più il bosco simbionte (0 in città o sull'acqua).</summary>
+    public static double CoverFactor(IReadOnlyDictionary<string, double>? lc, Species s) =>
+        OpenGround * Usable(lc) + (1 - OpenGround) * Cover(lc, s);
+
+    /// <summary>Fattore "zona nota": 1 in zona tartufigena censita, 0,75 fuori; known = quota 0–1 di zona nota nei dintorni.</summary>
+    public static double KnownFactor(double known) => 0.75 + 0.25 * Math.Clamp(known, 0, 1);
 
     /// <summary>Idoneità media del terreno oltre la quale il terreno conta come pienamente adatto.</summary>
     public const double FullSoilSuitability = 0.75;
@@ -50,11 +72,7 @@ public static class ScoringEngine
             : c.Elevations.Average(e => Trapezoid(e, s.Altitude));
 
         bool coverEstimated = c.LandCover is null;
-        double cover = coverEstimated
-            ? DefaultCover
-            : Math.Clamp(
-                s.HostClasses.Sum(h => c.LandCover!.GetValueOrDefault(h.Key) * h.Value) / FullCoverFraction,
-                0, 1);
+        double cover = Cover(c.LandCover, s);
 
         bool soilEstimated = c.Soil is null || s.SoilClasses is null;
         double soil = soilEstimated
@@ -62,7 +80,7 @@ public static class ScoringEngine
             : Math.Clamp(c.Soil!.Sum(x => x.Value * s.SoilClasses!.GetValueOrDefault(x.Key)) / FullSoilSuitability, 0, 1);
 
         bool known = c.IsKnownFor(s.Id);
-        double score = alt * (0.25 + 0.75 * cover) * (0.4 + 0.6 * soil) * (known ? 1.0 : 0.75);
+        double score = alt * CoverFactor(c.LandCover, s) * (0.4 + 0.6 * soil) * KnownFactor(known ? 1 : 0);
         return new HabitatResult(Math.Round(score, 3), Math.Round(alt, 3), Math.Round(cover, 3), known, coverEstimated,
             Math.Round(soil, 3), soilEstimated);
     }
@@ -73,6 +91,13 @@ public static class ScoringEngine
         ["water"] = 0.3, ["sunny"] = 0.5, ["north"] = 0.5, ["flat"] = 0.5,
     };
 
+    /// <summary>
+    /// Acqua 0–1 di una cella: pieno con il 30% di superficie vicino a torrenti (bacino ≥ 2 km²);
+    /// fossi e vallecole minori (bacino ≥ 0,25 km², pieni dal 10%) valgono al massimo 0,7.
+    /// </summary>
+    public static double WaterShare(GridCell g) =>
+        Math.Clamp(Math.Max(g.Wa / TopoSaturation["water"], 0.7 * Math.Min(1, g.Im / 0.1)), 0, 1);
+
     /// <summary>Fattore 0–1 di esposizione, pendenza e acqua per una cella, secondo i pesi "topo" della specie.</summary>
     public static double Topo(GridCell g, Species s)
     {
@@ -80,8 +105,9 @@ public static class ScoringEngine
         double f = 1;
         foreach (var (k, w) in s.Topo)
         {
-            double share = k switch { "water" => g.Wa, "sunny" => g.Su, "north" => g.No, "flat" => g.Fl, _ => 1 };
-            f *= 1 - w + w * Math.Clamp(share / TopoSaturation.GetValueOrDefault(k, 0.5), 0, 1);
+            double v = k == "water" ? WaterShare(g)
+                : Math.Clamp((k switch { "sunny" => g.Su, "north" => g.No, "flat" => g.Fl, _ => 1 }) / TopoSaturation.GetValueOrDefault(k, 0.5), 0, 1);
+            f *= 1 - w + w * v;
         }
         return f;
     }
@@ -89,18 +115,16 @@ public static class ScoringEngine
     /// <summary>
     /// Habitat 0–1 di una cella da ~1 km: come per il comune (quota, bosco, terreno, zona nota)
     /// ma con i dati della cella, più esposizione/pendenza/acqua. Se alla cella manca un dato si usa quello del comune.
+    /// known = quota di zona tartufigena nota nei dintorni della cella (null = solo il suo comune).
     /// </summary>
-    public static double CellHabitat(GridCell g, Comune c, Species s)
+    public static double CellHabitat(GridCell g, Comune c, Species s, double? known = null)
     {
         double alt = g.E.Length == 0 ? 0.5 : g.E.Average(e => Trapezoid(e, s.Altitude));
         var lc = g.Lc ?? c.LandCover;
-        double cover = lc is null ? DefaultCover
-            : Math.Clamp(s.HostClasses.Sum(h => lc.GetValueOrDefault(h.Key) * h.Value) / FullCoverFraction, 0, 1);
         var so = g.So ?? c.Soil;
         double soil = so is null || s.SoilClasses is null ? DefaultSoil
             : Math.Clamp(so.Sum(x => x.Value * s.SoilClasses.GetValueOrDefault(x.Key)) / FullSoilSuitability, 0, 1);
-        double known = c.IsKnownFor(s.Id) ? 1.0 : 0.75;
-        return alt * (0.25 + 0.75 * cover) * (0.4 + 0.6 * soil) * Topo(g, s) * known;
+        return alt * CoverFactor(lc, s) * (0.4 + 0.6 * soil) * Topo(g, s) * KnownFactor(known ?? (c.IsKnownFor(s.Id) ? 1 : 0));
     }
 
     public static ScoreResult Score(Comune c, Species s, WeatherSeries w, int year, int month)

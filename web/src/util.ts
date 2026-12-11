@@ -73,8 +73,8 @@ function mix(c1: string, c2: string, t: number): string {
   return '#' + a.map((x, i) => Math.round(x + (b[i] - x) * t).toString(16).padStart(2, '0')).join('');
 }
 
-export function scoreWord(v: number): string {
-  if (v <= 0) return 'fuori stagione';
+export function scoreWord(v: number, inSeason = true): string {
+  if (!inSeason) return 'fuori stagione';
   if (v < 20) return 'molto bassa';
   if (v < 40) return 'bassa';
   if (v < 60) return 'discreta';

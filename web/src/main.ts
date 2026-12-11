@@ -3,7 +3,7 @@ import type { GeoJSONSource, MapGeoJSONFeature } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import { bindChartTips, rainChart } from './chart';
-import { cellBounds, cellName, cellScore, cellsGeoJson, loadCellDetails, loadGrid, loadGridSpecies, type GridMeta, type GridSpecies } from './grid';
+import { cellBounds, cellName, cellScore, cellsGeoJson, loadCellDetails, loadGrid, loadGridSpecies, type GridMeta, type GridSpecies, knownShare, usable } from './grid';
 import { computeMicro, MICRO_WANTS } from './microhabitat';
 import { addFind, addReserved, deleteFind, deleteReserved, exportAll, findsGeoJson, importAll, loadFinds, loadReserved, parseReserved, reservedGeoJson } from './finds';
 import type { ComuneDetail, ComuneProps, Meta, Reserved, ScoresFile, Species } from './types';
@@ -466,18 +466,22 @@ function aspectTxt(d: { su: number; no: number; fl: number; ea?: number; we?: nu
 }
 
 /** Fattore esposizione/acqua della specie, come nella pipeline. */
-function topoFactor(sp: Species, d: { su: number; no: number; fl: number; wa: number }): number {
-  const sat: Record<string, number> = { water: 0.3, sunny: 0.5, north: 0.5, flat: 0.5 };
-  const share: Record<string, number> = { water: d.wa, sunny: d.su, north: d.no, flat: d.fl };
+/** Come ScoringEngine.Topo: acqua piena dal 30% vicino a torrenti; fossi minori (im) valgono al massimo 0,7. */
+function topoFactor(sp: Species, d: { su: number; no: number; fl: number; wa: number; im?: number }): number {
+  const v: Record<string, number> = {
+    water: Math.min(1, Math.max(d.wa / 0.3, 0.7 * Math.min(1, (d.im ?? 0) / 0.1))),
+    sunny: Math.min(1, d.su / 0.5), north: Math.min(1, d.no / 0.5), flat: Math.min(1, d.fl / 0.5),
+  };
   let f = 1;
-  for (const [k, w] of Object.entries(sp.topo ?? {})) f *= 1 - w + w * Math.min(1, share[k] / (sat[k] ?? 0.5));
+  for (const [k, w] of Object.entries(sp.topo ?? {})) f *= 1 - w + w * (v[k] ?? 1);
   return f;
 }
 
+/** Come ScoringEngine.Trapezoid. */
 function trapezoid(v: number, r: Species['altitude']): number {
-  if (v <= r.min || v >= r.max) return 0;
-  if (v < r.optLo) return (v - r.min) / (r.optLo - r.min);
-  if (v > r.optHi) return (r.max - v) / (r.max - r.optHi);
+  if (v < r.min || v > r.max) return 0;
+  if (v < r.optLo) return r.optLo === r.min ? 1 : (v - r.min) / (r.optLo - r.min);
+  if (v > r.optHi) return r.max === r.optHi ? 1 : (r.max - v) / (r.max - r.optHi);
   return 1;
 }
 
@@ -502,11 +506,16 @@ async function renderCellSheet(k: number) {
 
   const alt = cd.e.reduce((a, e) => a + trapezoid(e, sp.altitude), 0) / cd.e.length;
   const lc = cd.lc ?? d.landCover ?? null;
-  const cover = lc ? Math.min(1, Object.entries(sp.hostClasses).reduce((a, [c, wt]) => a + (lc[c] ?? 0) * wt, 0) / 0.35) : 0.6;
+  const cover = lc ? Math.min(1, Object.entries(sp.hostClasses).reduce((a, [c, wt]) => a + (lc[c] ?? 0) * wt, 0) / (sp.fullCover ?? 0.35)) : 0.6;
+  const free = usable(lc);
   const so = cd.so ?? d.soil ?? null;
   const soil = so && sp.soilClasses ? Math.min(1, Object.entries(so).reduce((a, [c, f]) => a + f * (sp.soilClasses![c] ?? 0), 0) / 0.75) : 0.7;
   const topo = topoFactor(sp, cd);
   const known = scores.known.includes(istat);
+  const kShare = knownShare(grid, k, new Set(scores.known));
+  const kFactor = 0.75 + 0.25 * kShare;
+  // temperature: la scheda del comune è alla sua quota media, la zona alla sua (−0,65 °C ogni 100 m)
+  const dT = Math.round((cd.e[1] - d.elev.mean) / 100) * -0.65;
   const m = d.species[sp.id]?.months[mKey];
   const hosts = lc ? Object.entries(sp.hostClasses).map(([c]) => [c, lc[c] ?? 0] as const).filter(([, f]) => f >= 0.02).sort((a, b) => b[1] - a[1]) : [];
   const row = (c: string, title: string, txt: string, val: number) => `<li class="${c}"><span class="ico">${ico(c)}</span><div><b>${title}</b><br>${txt}</div><span class="pct">${pct(val)}</span></li>`;
@@ -519,7 +528,7 @@ async function renderCellSheet(k: number) {
     </header>
     <section class="score-box">
       <div class="big" style="--c:${scoreColor(v)};color:${scoreInk(v)}">${inSeason ? v : '–'}</div>
-      <div><b>${esc(sp.name)}</b> · ${monthLabel(mKey, true)}<br>Probabilità <b>${scoreWord(inSeason ? v : 0)}</b>
+      <div><b>${esc(sp.name)}</b> · ${monthLabel(mKey, true)}<br>Probabilità <b>${scoreWord(v, inSeason)}</b>
         ${m && inSeason ? `<br><span class="rel-badge ${RELIABILITY[m.rel].cls}">affidabilità ${RELIABILITY[m.rel].label}</span>` : ''}</div>
     </section>
     <div class="btn-row">
@@ -527,16 +536,17 @@ async function renderCellSheet(k: number) {
     </div>
     ${inSeason ? `<h3 class="sheet-section">Questa zona <small class="muted">(circa 1 km)</small></h3><ul class="why">
       ${row(cls(alt, 0.6, 0.3), 'Quota', `quota adatta sul ${pct(alt)} della zona (ideale ${sp.altitude.optLo}–${sp.altitude.optHi} m)`, alt)}
-      ${row(cls(cover, 0.6, 0.3), 'Bosco', hosts.length ? 'adatti alla specie: ' + hosts.map(([c, f]) => `${CLC_LABEL[c] ?? c} ${pct(f)}`).join(', ') : 'nessun bosco adatto alla specie in questa zona', cover)}
+      ${row(cls(cover, 0.6, 0.3), 'Bosco', (hosts.length ? 'adatti alla specie: ' + hosts.map(([c, f]) => `${CLC_LABEL[c] ?? c} ${pct(f)}`).join(', ') : 'nessun bosco adatto alla specie in questa zona') + (free < 0.9 ? `<br><small class="muted">${pct(1 - free)} della zona è città, acqua o roccia: lì niente tartufi</small>` : ''), cover)}
       ${row(cls(soil, 0.6, 0.3), 'Terreno', so ? Object.entries(so).filter(([, f]) => f >= 0.05).map(([c, f]) => { const wt = sp.soilClasses?.[c] ?? 0; return `<span class="soil-${wt >= 0.7 ? 'ok' : wt >= 0.4 ? 'mid' : 'ko'}">${SOIL_LABEL[c] ?? c} ${pct(f)}</span>`; }).join(', ') : 'non disponibile', soil)}
-      ${row(cls(topo, 0.85, 0.7), 'Esposizione e acqua', `esposizione: ${aspectTxt(cd)} · pendenza media ${cd.sl}° · vicino a corsi d'acqua ${pct(cd.wa)}${topoWanted ? `<br><small class="muted">la specie preferisce: ${topoWanted}</small>` : ''}`, topo)}
+      ${row(cls(topo, 0.85, 0.7), 'Esposizione e acqua', `esposizione: ${aspectTxt(cd)} · pendenza media ${cd.sl}° · vicino a corsi d'acqua ${pct(cd.wa)}${cd.im ? ` · fossi e vallecole ${pct(cd.im)}` : ''}${topoWanted ? `<br><small class="muted">la specie preferisce: ${topoWanted}</small>` : ''}`, topo)}
     </ul>
     <h3 class="sheet-section">Dove andare nella zona</h3>
     <div id="micro-box"><p class="muted">Calcolo versanti e valloni…</p></div>
-    <h3 class="sheet-section">Meteo <small class="muted">(cella di circa 25 km, uguale per tutto il comune) · ${w}%</small></h3>
+    <h3 class="sheet-section">Meteo <small class="muted">(cella di circa 25 km, temperature alla quota della zona) · ${w}%</small></h3>
+    ${Math.abs(dT) >= 0.6 ? `<p class="muted small">Le temperature qui sotto sono alla quota media del comune (${d.elev.mean} m); questa zona (${cd.e[1]} m) è circa ${Math.abs(dT).toFixed(1).replace('.', ',')} °C più ${dT < 0 ? 'fresca' : 'calda'}, e il punteggio meteo ne tiene conto.</p>` : ''}
     <ul class="why">${weatherRows(m)}</ul>` : `<p class="muted">Fuori stagione in questo mese (stagione: ${sp.seasonMonths.map(x => monthName(x)).join(', ')}).</p>`}
     <h3 class="sheet-section">Comune di ${esc(d.name)} <small class="muted">${d.prov} · ${d.region} · quota ${d.elev.min}–${d.elev.max} m</small></h3>
-    <ul class="why">${row(known ? 'ok' : 'mid', 'Zona tartufigena', known ? '<b class="known">comune con presenza nota di questa specie</b>' : 'comune non censito come tartufigeno per questa specie: il punteggio è ridotto del 25%', known ? 1 : 0.75)}</ul>
+    <ul class="why">${row(kFactor >= 0.99 ? 'ok' : 'mid', 'Zona tartufigena', (known ? '<b class="known">comune con presenza nota di questa specie</b>' : 'comune non censito come tartufigeno per questa specie') + (kFactor >= 0.99 ? '' : kShare > 0 ? `: al confine con zone note, punteggio della zona ridotto del ${Math.round((1 - kFactor) * 100)}%` : ': punteggio ridotto del 25%'), kFactor)}</ul>
     ${reservedNote(istat)}
     ${bestZonesHtml(istat, d.name, k)}
     <h3>Questo mese, per specie <small class="muted">(punteggio del comune)</small></h3>
@@ -778,7 +788,7 @@ async function renderSheet(id: string) {
       <div class="big" style="--c:${scoreColor(m?.s ?? 0)};color:${scoreInk(m?.s ?? 0)}">${m ? m.s : '–'}</div>
       <div>
         <b>${esc(sp.name)}</b> · ${monthLabel(mKey, true)}<br>
-        Probabilità <b>${scoreWord(m?.s ?? 0)}</b>
+        Probabilità <b>${scoreWord(m?.s ?? 0, !!m)}</b>
         ${m ? `<br><span class="rel-badge ${RELIABILITY[m.rel].cls}">affidabilità ${RELIABILITY[m.rel].label}</span>` : ''}
       </div>
     </section>

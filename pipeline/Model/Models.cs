@@ -37,7 +37,8 @@ public sealed record Species(
     Dictionary<string, double> HostClasses,
     Dictionary<string, double>? SoilClasses,
     Dictionary<string, double>? Topo,
-    WeatherWindow[] Windows);
+    WeatherWindow[] Windows,
+    double? FullCover = null);
 
 public sealed record SpeciesFile(List<Species> Species);
 
@@ -113,6 +114,8 @@ public sealed class GridFile
     public double Dlat { get; init; }
     public List<string> Localities { get; init; } = [];
     public List<GridCell> Cells { get; init; } = [];
+    /// <summary>Quota (m) del punto di ogni cella meteo fine, per correggere la temperatura in base alla quota della cella.</summary>
+    public Dictionary<string, double>? WeatherElev { get; init; }
 }
 
 public sealed class GridCell
@@ -133,6 +136,8 @@ public sealed class GridCell
     /// <summary>Quota di superficie esposta a est (ENE–ESE) e a ovest (OSO–ONO).</summary>
     public double Ea { get; init; }
     public double We { get; init; }
+    /// <summary>Quota di superficie su fossi e vallecole minori (bacino ≥ 0,25 km²).</summary>
+    public double Im { get; init; }
     public Dictionary<string, double>? Lc { get; init; }
     public Dictionary<string, double>? So { get; init; }
     /// <summary>Indice della località abitata più vicina in GridFile.Localities (-1 = nessuna entro 6 km).</summary>
