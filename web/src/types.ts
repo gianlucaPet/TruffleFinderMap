@@ -24,6 +24,8 @@ export interface Species {
   seasonNote: string;
   /** Date legali di raccolta per regione. */
   legal?: Record<string, LegalPeriod[]>;
+  /** Quanto rende la stagione, per fascia del mese. weak = fonti deboli: incide pochissimo. */
+  curve?: { weak?: boolean; summary: string; steps: CurveStep[] };
   hosts: string;
   soil: string;
   exposure?: string;
@@ -36,8 +38,11 @@ export interface Species {
   topo?: Record<string, number>;
   /** Copertura di bosco simbionte che vale "piena" (default 0,35). */
   fullCover?: number;
-  windows: { label: string }[];
+  windows: { label: string; months?: number[] }[];
 }
+
+/** when = "10-inizio", "10-metà", "10-fine"; cut = riduzione del punteggio in %. */
+export interface CurveStep { when: string[]; cut: number; note: string }
 
 export interface ScoresFile {
   months: string[];
@@ -47,7 +52,7 @@ export interface ScoresFile {
   rel: Record<string, string>;
   known: string[];
   /** Finestra meteo decisiva della specie: pioggia (mm) per comune e mese, -1 fuori stagione. */
-  key: { label: string; opt: number | null; periods: (string | null)[]; rain: Record<string, number[]> };
+  key: { label: string; opt: number | null; labels?: (string | null)[]; opts?: (number | null)[]; periods: (string | null)[]; rain: Record<string, number[]> };
 }
 
 export interface WindowDetail { l: string; p: string; sc: number; t: string; src: Source }

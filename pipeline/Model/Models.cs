@@ -12,6 +12,7 @@ public sealed record RainReq(double Min, double Opt);
 /// <summary>Temperatura minima assoluta: da Ok in su nessun danno, a Bad (o sotto) danno pieno.</summary>
 public sealed record FrostReq(double Ok, double Bad);
 
+/// <summary>Finestra meteo di una specie; Months = mesi di raccolta in cui vale (null = tutti).</summary>
 public sealed record WeatherWindow(
     string Label,
     string Anchor,
@@ -21,7 +22,8 @@ public sealed record WeatherWindow(
     int? MaxDry,
     Range4? Temp,
     FrostReq? Frost,
-    double Weight);
+    double Weight,
+    int[]? Months = null);
 
 public sealed record Species(
     string Id,

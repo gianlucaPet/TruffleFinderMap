@@ -138,6 +138,10 @@ public static class ScoringEngine
         return new DateOnly(year, month, 1).AddMonths(offset >= 10 ? 12 - offset : -offset);
     }
 
+    /// <summary>Finestre meteo che valgono nel mese (es. lo scorzone ha regole diverse in estate e in autunno).</summary>
+    public static WeatherWindow[] WindowsFor(Species s, int month) =>
+        s.Windows.Where(x => x.Months is null || x.Months.Contains(month)).ToArray();
+
     public static ScoreResult Score(Comune c, Species s, WeatherSeries w, int year, int month)
     {
         var habitat = Habitat(c, s);
@@ -150,10 +154,11 @@ public static class ScoringEngine
 
         var results = new List<WindowResult>();
         double logSum = 0, weightSum = 0;
-        double maxWeight = s.Windows.Max(x => x.Weight);
+        var windows = WindowsFor(s, month);
+        double maxWeight = windows.Max(x => x.Weight);
         var share = new Dictionary<DataSource, double>();
 
-        foreach (var win in s.Windows)
+        foreach (var win in windows)
         {
             var anchor = win.Anchor == "season" ? seasonAnchor : target;
             var start = anchor.AddMonths(win.From);

@@ -16,6 +16,13 @@
       "seasonStart": 10,
       "seasonNote": "Indicativo ott–dic (in Toscana dal 1° ottobre o ultima domenica di settembre; in alcune regioni proroghe fino a gennaio).",
       "legal": { "Toscana": [{ "from": "10-01", "to": "01-15" }], "Umbria": [{ "from": "last-sun-09", "to": "12-31" }], "Marche": [{ "from": "10-01", "to": "01-15" }] },
+      "curve": { "summary": "Di solito rende di più a novembre; settembre e ottobre sono più deboli. Sul calo di fine dicembre le fonti non sono d'accordo.", "steps": [
+        { "when": ["9-fine", "10-inizio"], "cut": 15, "note": "Inizio stagione, di solito debole: il periodo migliore è novembre." },
+        { "when": ["10-metà"], "cut": 10, "note": "La stagione sta entrando nel vivo: il periodo migliore è novembre." },
+        { "when": ["10-fine"], "cut": 5, "note": "Manca poco al periodo migliore, che di solito è novembre." },
+        { "when": ["11-inizio", "11-metà", "11-fine"], "cut": 0, "note": "È il periodo in cui di solito rende di più." },
+        { "when": ["12-inizio", "12-metà", "12-fine", "1-inizio", "1-metà"], "cut": 0, "note": "Il periodo migliore è di solito novembre, ma in Umbria è stata segnalata una raccolta buona anche a fine dicembre." }
+      ] },
       "hosts": "Pioppo, salice, tiglio, roverella, cerro, carpino nero; fondovalle, impluvi, fossi e golene",
       "soil": "Marnoso-calcareo, sciolto, fresco e umido tutto l'anno; pH 7–8,5",
       "exposure": "Posti freschi e umidi tutto l'anno: fondovalle, impluvi, bordi di fossi e torrenti, versanti ombreggiati esposti a nord. Teme il sole diretto e i terreni che si seccano d'estate.",
@@ -42,6 +49,10 @@
       "seasonStart": 12,
       "seasonNote": "Indicativo dic–metà marzo (in alcune regioni da metà novembre).",
       "legal": { "Toscana": [{ "from": "11-15", "to": "03-15" }], "Umbria": [{ "from": "12-01", "to": "03-15" }], "Marche": [{ "from": "12-01", "to": "03-15", "note": "dal 15 nov nei comuni al confine con l'Abruzzo" }] },
+      "curve": { "summary": "Matura da inizio dicembre a inizio marzo. Prima e dopo se ne trovano meno di maturi.", "steps": [
+        { "when": ["11-metà", "11-fine"], "cut": 20, "note": "Matura da inizio dicembre: ora molti tartufi sono ancora acerbi." },
+        { "when": ["3-metà"], "cut": 15, "note": "La maturazione finisce a inizio marzo: la stagione è agli sgoccioli." }
+      ] },
       "hosts": "Roverella, leccio, cerro, nocciolo, carpino nero; versanti soleggiati, radure (pianelli bruciati)",
       "soil": "Calcareo, pietroso, ben drenato; pH 7,5–8,5",
       "exposure": "Versanti assolati e caldi, esposti a sud e sud-ovest, ben drenati. Terreni calcarei sassosi, poco profondi, che si asciugano in fretta dopo la pioggia. Ama la luce: boschi radi, radure, margini.",
@@ -67,6 +78,10 @@
       "seasonStart": 1,
       "seasonNote": "Indicativo metà gennaio–30 aprile.",
       "legal": { "Toscana": [{ "from": "01-15", "to": "04-15" }], "Umbria": [{ "from": "01-15", "to": "04-15" }], "Marche": [{ "from": "01-15", "to": "04-15" }] },
+      "curve": { "weak": true, "summary": "Il periodo migliore è febbraio–marzo, ma la fonte parla di qualità e non di quantità.", "steps": [
+        { "when": ["1-metà", "1-fine"], "cut": 5, "note": "Il periodo migliore è febbraio–marzo, ma la fonte parla di qualità e non di quantità." },
+        { "when": ["4-inizio", "4-metà"], "cut": 5, "note": "Il periodo migliore, febbraio–marzo, è passato, ma la fonte parla di qualità e non di quantità." }
+      ] },
       "hosts": "Pinete (pino domestico, marittimo, d'Aleppo, nero), anche costiere; querce, tiglio, pioppo",
       "soil": "Sabbioso o sciolto, adattabile; pH 6,5–8",
       "exposure": "Molto adattabile: zone luminose e ventilate, sia in pianura costiera sia in collina. Sopporta bene il sole e i terreni poveri.",
@@ -91,6 +106,13 @@
       "seasonStart": 6,
       "seasonNote": "Indicativo giugno–agosto (in alcune regioni da maggio).",
       "legal": { "Toscana": [{ "from": "06-01", "to": "08-31" }, { "from": "10-01", "to": "11-30" }], "Umbria": [{ "from": "last-sun-05", "to": "08-31" }], "Marche": [{ "from": "06-01", "to": "08-31" }, { "from": "10-01", "to": "12-31" }] },
+      "curve": { "summary": "Comincia a maggio–giugno ed è più abbondante da luglio. In autunno è la forma uncinata, valutata con le piogge di fine estate.", "steps": [
+        { "when": ["5-fine", "6-inizio"], "cut": 15, "note": "Prima produzione: diventa più abbondante da luglio." },
+        { "when": ["6-metà"], "cut": 10, "note": "Sta aumentando: diventa più abbondante da luglio." },
+        { "when": ["6-fine"], "cut": 5, "note": "Sta aumentando: diventa più abbondante da luglio." },
+        { "when": ["7-inizio", "7-metà", "7-fine", "8-inizio", "8-metà", "8-fine"], "cut": 0, "note": "È il periodo in cui è più abbondante." },
+        { "when": ["10-inizio", "10-metà", "10-fine", "11-inizio", "11-metà", "11-fine", "12-inizio", "12-metà", "12-fine"], "cut": 0, "note": "In autunno lo scorzone è la forma uncinata: il meteo si valuta sulle piogge di fine estate e del periodo." }
+      ] },
       "hosts": "Querce, nocciolo, carpino nero, faggio, pino nero",
       "soil": "Calcareo, molto adattabile",
       "exposure": "Il più adattabile: sole e mezz'ombra, versanti a sud come a nord, dalla collina alla montagna. Vuole terreni calcarei ben drenati.",
@@ -102,8 +124,10 @@
       "soilClasses": { "calcareo": 1.0, "marnoso": 0.9, "colluviale": 0.7, "arenaceo": 0.5, "alluvionale": 0.5, "sabbioso": 0.5, "argilloso": 0.4, "acido": 0.1 },
       "topo": { "sunny": 0.15 },
       "windows": [
-        { "label": "Piogge primaverili (mar–mag)", "anchor": "season", "from": -3, "to": -1, "rain": { "min": 100, "opt": 250 }, "weight": 3 },
-        { "label": "Pioggia e caldo del periodo", "anchor": "target", "from": -1, "to": 0, "rain": { "min": 30, "opt": 90 }, "maxDry": 25, "temp": { "min": 10, "optLo": 14, "optHi": 22, "max": 27 }, "weight": 1.5 }
+        { "label": "Piogge primaverili (mar–mag)", "months": [5, 6, 7, 8], "anchor": "season", "from": -3, "to": -1, "rain": { "min": 100, "opt": 250 }, "weight": 3 },
+        { "label": "Pioggia e caldo del periodo", "months": [5, 6, 7, 8], "anchor": "target", "from": -1, "to": 0, "rain": { "min": 30, "opt": 90 }, "maxDry": 25, "temp": { "min": 10, "optLo": 14, "optHi": 22, "max": 27 }, "weight": 1.5 },
+        { "label": "Piogge di fine estate (ago–set)", "months": [10, 11, 12], "anchor": "season", "from": 2, "to": 3, "rain": { "min": 60, "opt": 170 }, "maxDry": 25, "weight": 3 },
+        { "label": "Pioggia del periodo", "months": [10, 11, 12], "anchor": "target", "from": -1, "to": 0, "rain": { "min": 40, "opt": 110 }, "weight": 1 }
       ]
     },
     {
@@ -115,6 +139,9 @@
       "seasonStart": 10,
       "seasonNote": "Indicativo ottobre–dicembre.",
       "legal": { "Toscana": [{ "from": "10-01", "to": "01-15" }], "Umbria": [{ "from": "10-01", "to": "01-31" }], "Marche": [{ "from": "10-01", "to": "12-31" }] },
+      "curve": { "summary": "La produzione migliore è da ottobre a dicembre, senza un picco chiaro.", "steps": [
+        { "when": ["1-inizio", "1-metà", "1-fine"], "cut": 0, "note": "La produzione migliore è tra ottobre e dicembre, ma non ci sono dati per dire di quanto cala." }
+      ] },
       "hosts": "Querce, nocciolo, carpino, faggio; quote più alte dello scorzone",
       "soil": "Calcareo",
       "exposure": "È lo stesso tartufo dello scorzone, nella forma autunnale. Preferisce posti più freschi e umidi: versanti esposti a nord, quote più alte, boschi chiusi e ombrosi.",
@@ -139,6 +166,9 @@
       "seasonStart": 1,
       "seasonNote": "Indicativo gennaio–metà marzo (in alcune regioni da metà novembre).",
       "legal": { "Toscana": [{ "from": "01-15", "to": "04-15" }], "Umbria": [{ "from": "01-01", "to": "03-15" }], "Marche": [{ "from": "01-01", "to": "03-15" }] },
+      "curve": { "summary": "È più frequente da gennaio a marzo, senza un picco chiaro.", "steps": [
+        { "when": ["4-inizio", "4-metà"], "cut": 0, "note": "È più frequente tra gennaio e marzo, ma non ci sono dati per dire di quanto cala." }
+      ] },
       "hosts": "Querce, nocciolo, carpino, tiglio; zone più fresche e umide del nero pregiato",
       "soil": "Calcareo-argilloso, più compatto",
       "exposure": "Più fresco e umido del nero pregiato: fondovalle, versanti esposti a nord, bordi di fossi, terreni più profondi e meno drenati. Nelle tartufaie di nero pregiato occupa spesso le parti più ombrose e umide.",
@@ -164,6 +194,9 @@
       "seasonStart": 9,
       "seasonNote": "Indicativo settembre–dicembre.",
       "legal": { "Toscana": [{ "from": "10-01", "to": "12-31" }], "Umbria": [{ "from": "10-01", "to": "12-31" }], "Marche": [{ "from": "10-01", "to": "12-31" }] },
+      "curve": { "weak": true, "summary": "Sembra maturare circa 20 giorni prima del bianco, ma lo dice una sola fonte.", "steps": [
+        { "when": ["10-inizio"], "cut": 3, "note": "Sembra rendere di più da metà ottobre, circa 20 giorni prima del bianco." }
+      ] },
       "hosts": "Pioppo, salice, querce, nocciolo; spesso con il bianco pregiato",
       "soil": "Argilloso, umido; pH 7–8",
       "exposure": "Come il bianco pregiato: zone fresche e umide, fondovalle e vicinanza a fossi e torrenti, spesso in ombra.",

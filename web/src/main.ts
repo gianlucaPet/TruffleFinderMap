@@ -5,7 +5,7 @@ import './style.css';
 import { bindChartTips, rainChart } from './chart';
 import { cellBounds, cellName, cellScore, cellsGeoJson, loadCellDetails, loadGrid, loadGridSpecies, type GridMeta, type GridSpecies, knownShare, usable } from './grid';
 import { computeMicro, MICRO_WANTS } from './microhabitat';
-import { PART_LABEL, partOf, partRange, seasonStatus, type Part, type SeasonStatus } from './season';
+import { curveStep, PART_LABEL, partOf, partRange, seasonStatus, withCurve, type Part, type SeasonStatus } from './season';
 import { addFind, addReserved, deleteFind, deleteReserved, exportAll, findsGeoJson, importAll, loadFinds, loadReserved, parseReserved, reservedGeoJson } from './finds';
 import type { ComuneDetail, ComuneProps, LegalPeriod, Meta, Reserved, ScoresFile, Species, SpeciesFile } from './types';
 import { BASE, CLC_LABEL, esc, getJson, legalDate, monthLabel, monthName, RELIABILITY, SCALE, scoreColor, scoreInk, scoreWord, SOIL_LABEL, SOURCE_LABEL } from './util';
@@ -249,8 +249,9 @@ function applyBasemap() {
   // sul satellite il colore è più trasparente per vedere i boschi sotto
   const op = v === 'sat' ? 0.5 : 0.78;
   const base = ['case', ['>', score, 0], op, 0];
-  // con la griglia caricata, avvicinandosi i comuni lasciano il posto alle zone da 1 km
-  map.setPaintProperty('comuni-fill', 'fill-opacity', expr(grid ? ['interpolate', ['linear'], ['zoom'], CELL_ZOOM - 1, base, CELL_ZOOM, 0] : base));
+  // con la griglia caricata, avvicinandosi i comuni lasciano il posto alle zone da 1 km (che in "solo meteo" non ci sono).
+  // La formula resta sempre un 'interpolate': MapLibre va in errore se cambia tipo mentre la mappa è attiva
+  map.setPaintProperty('comuni-fill', 'fill-opacity', expr(['interpolate', ['linear'], ['zoom'], CELL_ZOOM - 1, base, CELL_ZOOM, grid && state.mode !== 'meteo' ? 0 : base]));
   if (map.getLayer('cells-fill')) {
     const cs = ['coalesce', ['feature-state', 'score'], 0];
     map.setPaintProperty('cells-fill', 'fill-opacity', expr(['interpolate', ['linear'], ['zoom'], CELL_ZOOM - 1, 0, CELL_ZOOM, ['case', ['>', cs, 0], v === 'sat' ? 0.5 : 0.62, 0]]));
@@ -297,7 +298,7 @@ function buildControls() {
   min.addEventListener('input', () => { state.minScore = Number(min.value); $('#min-score-val').textContent = min.value; refresh(); });
   $('#min-score-val').textContent = min.value;
   document.querySelectorAll<HTMLButtonElement>('.mode-toggle button[data-mode]').forEach(b =>
-    b.addEventListener('click', () => { state.mode = b.dataset.mode as State['mode']; refresh(); }));
+    b.addEventListener('click', () => { state.mode = b.dataset.mode as State['mode']; applyBasemap(); refresh(); }));
   $('#filters-btn').addEventListener('click', () => $('#filters').classList.toggle('open'));
   const basemap = $<HTMLSelectElement>('#basemap');
   basemap.value = state.basemap;
@@ -369,8 +370,19 @@ const anyOpen = () => (state.region === 'Tutte' ? REGIONS : [state.region]).some
 
 /** Punteggio delle zone nel mese scelto, 0 dove la raccolta è chiusa. Aperto o chiuso si calcola una volta per comune. */
 function cellValues(gs: GridSpecies, idx: number): (k: number) => number {
-  const g = grid!, open = g.comuni.map(isOpen);
-  return k => (idx >= 0 && open[g.c[k]] ? cellScore(g, gs, k, idx) : 0);
+  const g = grid!, open = g.comuni.map(isOpen), step = stepOf();
+  return k => (idx >= 0 && open[g.c[k]] ? withCurve(cellScore(g, gs, k, idx), step) : 0);
+}
+
+/** Curva stagionale della specie nella fascia scelta. */
+const stepOf = (sp = currentSpecies()) => curveStep(sp, currentMonth(), state.part);
+
+/** Riga della scheda sul periodo: perché di solito rende di più o di meno, e quanto incide. */
+function curveNote(sp: Species): string {
+  const step = stepOf(sp);
+  if (!step) return '';
+  const effect = step.cut ? `${sp.curve!.weak ? 'Fonti deboli: punteggio' : 'Punteggio'} ridotto ${sp.curve!.weak ? 'solo ' : ''}del ${step.cut}%.` : '';
+  return `<p class="curve-note">📆 <b>Periodo:</b> ${esc(step.note)} ${effect}</p>`;
 }
 
 const NO_DATA = 'Dati di questo mese non ancora scaricati: apri l\'app con la rete.';
@@ -495,7 +507,8 @@ function cellVisible(k: number): boolean {
 
 async function refreshCells() {
   const gs = await currentGridSpecies();
-  if (!grid || !gs || !scores || !map.getSource('cells')) return;
+  // l'ultimo controllo: nel frattempo può essere stata scelta un'altra specie
+  if (!grid || !gs || !scores || !map.getSource('cells') || gs !== gridSpecies.get(state.species)) return;
   const value = cellValues(gs, scores.months.indexOf(currentMonth()));
   for (let k = 0; k < grid.n; k++) {
     // in modalità "solo meteo" le zone non aggiungono informazioni: si vedono i comuni
@@ -619,7 +632,7 @@ async function renderCellSheet(k: number) {
       <div><b>${esc(sp.name)}</b> · ${periodLabel()}<br>${inSeason ? `Probabilità <b>${scoreWord(v)}</b>` : st.open ? NO_DATA : '<b>Raccolta chiusa</b>'}${openNote(st)}
         ${m ? `<br><span class="rel-badge ${RELIABILITY[m.rel].cls}">affidabilità ${RELIABILITY[m.rel].label}</span>` : ''}</div>
     </section>
-    ${st.open ? '' : closedNote(d.region, sp)}
+    ${st.open ? (m ? curveNote(sp) : '') : closedNote(d.region, sp)}
     ${section('dove', '📍', 'Dove andare', '', inSeason ? '<div id="micro-box"><p class="muted">Calcolo versanti e valloni…</p></div>' : centerBtn(k))}
     ${inSeason ? section('zona', '⛰️', 'Zona', 'quota, bosco, terreno, esposizione', `<ul class="why">
       ${row(cls(alt, 0.6, 0.3), 'Quota', `quota adatta sul ${pct(alt)} della zona (ideale ${sp.altitude.optLo}–${sp.altitude.optHi} m)`, alt)}
@@ -638,7 +651,7 @@ async function renderCellSheet(k: number) {
     <ul class="why">${row(kFactor >= 0.99 ? 'ok' : 'mid', 'Zona tartufigena', (known ? '<b class="known">comune con presenza nota di questa specie</b>' : 'comune non censito come tartufigeno per questa specie') + (kFactor >= 0.99 ? '' : kShare > 0 ? `: al confine con zone note, punteggio della zona ridotto del ${Math.round((1 - kFactor) * 100)}%` : ': punteggio ridotto del 25%'), kFactor)}</ul>
     ${reservedNote(istat)}
     ${bestZonesHtml(istat, d.name, k)}`)}
-    ${section('specie', '🍄', 'Altre specie', monthLabel(mKey), `<p class="muted small">Punteggio del comune in questo mese. Tocca una specie per vederla sulla mappa.</p>
+    ${section('specie', '🍄', 'Altre specie', periodLabel(), `<p class="muted small">Punteggio del comune in questo periodo. Tocca una specie per vederla sulla mappa.</p>
     <div class="minis">${speciesMinis(d, sp, mKey)}</div>`)}`;
   bindSheet(body);
   if (inSeason) showMicro(k, sp);
@@ -702,7 +715,7 @@ function bestCellsOf(istat: string, n: number): { k: number; v: number }[] {
 
 function valueOf(id: string, idx: number): number {
   if (!scores || !isOpen(id)) return 0;
-  return (state.mode === 'meteo' ? scores.weather[id] : scores.scores[id])?.[idx] ?? 0;
+  return state.mode === 'meteo' ? scores.weather[id]?.[idx] ?? 0 : withCurve(scores.scores[id]?.[idx] ?? 0, stepOf());
 }
 
 function renderLegend() {
@@ -729,15 +742,17 @@ function renderRanking() {
   const sp = currentSpecies();
   $('#ranking-title').textContent = `${sp.name} · ${periodLabel()}`;
   const period = scores.key.periods[idx];
+  const keyLabel = scores.key.labels?.[idx] ?? scores.key.label;
+  const keyOpt = scores.key.labels ? scores.key.opts?.[idx] ?? null : scores.key.opt;
   const season = seasonBanner();
   $('#ranking-sub').innerHTML = (season ? season + '<br>' : '') + (state.mode === 'meteo'
-    ? (period ? `Ordinati per meteo favorevole. Pioggia decisiva: <b>${esc(scores.key.label)}</b> (${esc(period)})${scores.key.opt ? `, ottimale ≥ ${scores.key.opt} mm` : ''}.` : 'Fuori stagione in questo mese.')
-    : 'Ordinati per probabilità complessiva (habitat × meteo).');
+    ? (period ? `Ordinati per meteo favorevole. Pioggia decisiva: <b>${esc(keyLabel)}</b> (${esc(period)})${keyOpt ? `, ottimale ≥ ${keyOpt} mm` : ''}.` : 'Fuori stagione in questo mese.')
+    : 'Ordinati per probabilità complessiva (habitat × meteo × periodo).');
   $('#ranking').innerHTML = rows.length
     ? rows.map((r, i) => `<li data-id="${r.p.id}" tabindex="0">
         <span class="rank">${i + 1}</span>
         <span class="name">${esc(r.p.name)} <small>${r.p.prov} · ${r.p.region}${scores!.known.includes(r.p.id) ? ' · <b class="known">zona nota</b>' : ''}</small>
-          ${r.rain >= 0 ? `<small class="rain ${scores!.key.opt && r.rain >= scores!.key.opt ? 'good' : ''}">💧 ${r.rain} mm ${esc(period ?? '')}${scores!.key.opt ? (r.rain >= scores!.key.opt ? ' ✓' : '') : ''}</small>` : ''}</span>
+          ${r.rain >= 0 ? `<small class="rain ${keyOpt && r.rain >= keyOpt ? 'good' : ''}">💧 ${r.rain} mm ${esc(period ?? '')}${keyOpt && r.rain >= keyOpt ? ' ✓' : ''}</small>` : ''}</span>
         <span class="score" style="--c:${scoreColor(r.v)};color:${scoreInk(r.v)}">${r.v > 0 ? r.v : '–'}</span>
         ${r.rel !== '-' ? `<span class="rel ${RELIABILITY[r.rel].cls}" title="affidabilità ${RELIABILITY[r.rel].label}">${RELIABILITY[r.rel].label}</span>` : ''}
       </li>`).join('')
@@ -765,7 +780,7 @@ function renderZoneRanking() {
   const sp = currentSpecies();
   $('#ranking-title').textContent = `${sp.name} · ${periodLabel()}`;
   const season = seasonBanner();
-  $('#ranking-sub').innerHTML = (season ? season + '<br>' : '') + 'Le zone di circa 1 km con la probabilità più alta (quota, bosco, terreno, esposizione e acqua della zona × meteo).';
+  $('#ranking-sub').innerHTML = (season ? season + '<br>' : '') + 'Le zone di circa 1 km con la probabilità più alta (quota, bosco, terreno, esposizione e acqua della zona × meteo × periodo).';
   $('#ranking').innerHTML = top.length
     ? top.map((r, i) => {
         const p = comuneById.get(g.comuni[g.c[r.k]])!;
@@ -866,6 +881,7 @@ async function renderSheet(id: string) {
   const sd = d.species[sp.id];
   const st = seasonOf(d.region, sp);
   const m = st.open ? sd?.months[mKey] : undefined;
+  const v = withCurve(m?.s ?? 0, stepOf(sp));
   const h = sd.habitat;
 
   const others = speciesMinis(d, sp, mKey);
@@ -879,14 +895,14 @@ async function renderSheet(id: string) {
       <p class="muted">${d.prov} · ${d.region} · quota ${d.elev.min}–${d.elev.max} m (media ${d.elev.mean})</p>
     </header>
     <section class="score-box">
-      <div class="big" style="--c:${scoreColor(m?.s ?? 0)};color:${scoreInk(m?.s ?? 0)}">${m ? m.s : '–'}</div>
+      <div class="big" style="--c:${scoreColor(v)};color:${scoreInk(v)}">${m ? v : '–'}</div>
       <div>
         <b>${esc(sp.name)}</b> · ${periodLabel()}<br>
-        ${m ? `Probabilità <b>${scoreWord(m.s)}</b>` : st.open ? NO_DATA : '<b>Raccolta chiusa</b>'}${openNote(st)}
+        ${m ? `Probabilità <b>${scoreWord(v)}</b>` : st.open ? NO_DATA : '<b>Raccolta chiusa</b>'}${openNote(st)}
         ${m ? `<br><span class="rel-badge ${RELIABILITY[m.rel].cls}">affidabilità ${RELIABILITY[m.rel].label}</span>` : ''}
       </div>
     </section>
-    ${st.open ? '' : closedNote(d.region, sp)}
+    ${st.open ? (m ? curveNote(sp) : '') : closedNote(d.region, sp)}
     ${reservedNote(id)}
     ${best ? section('migliori', '📍', 'Zone migliori', 'quadrati da circa 1 km', best) : ''}
     ${m ? section('zona', '⛰️', 'Territorio', 'quota, bosco, terreno', `<ul class="why">
@@ -901,7 +917,7 @@ async function renderSheet(id: string) {
     ${m ? `<ul class="why">${windows}</ul>` : ''}
     <h3>Pioggia mensile</h3>
     ${rainChart(d, mKey)}`)}
-    ${section('specie', '🍄', 'Altre specie', monthLabel(mKey), `<p class="muted small">Punteggio del comune in questo mese. Tocca una specie per vederla sulla mappa.</p>
+    ${section('specie', '🍄', 'Altre specie', periodLabel(), `<p class="muted small">Punteggio del comune in questo periodo. Tocca una specie per vederla sulla mappa.</p>
     <div class="minis">${others}</div>`)}`;
   bindSheet(body);
 }
@@ -924,7 +940,8 @@ function weatherRows(m: MonthDetail | undefined): string {
 /** Pulsanti delle specie con il punteggio del comune nel mese. */
 function speciesMinis(d: ComuneDetail, sp: Species, mKey: string): string {
   return species.map(s => {
-    const v = seasonOf(d.region, s).open ? d.species[s.id]?.months[mKey]?.s : undefined;
+    const raw = seasonOf(d.region, s).open ? d.species[s.id]?.months[mKey]?.s : undefined;
+    const v = raw === undefined ? undefined : withCurve(raw, stepOf(s));
     return `<button class="mini${s.id === sp.id ? ' on' : ''}" data-sp="${s.id}" style="--c:${s.color}"><i></i><span>${esc(s.name.replace('Tartufo ', ''))}</span>
       <b style="--b:${scoreColor(v ?? 0)};color:${scoreInk(v ?? 0)}">${v ?? '–'}</b></button>`;
   }).join('');
@@ -1013,13 +1030,13 @@ function renderInfo() {
     ${Array.from({ length: 12 }, (_, i) => `<td class="${s.seasonMonths.includes(i + 1) ? 'in' : ''}" style="--c:${s.color}" title="${monthName(i + 1, true)}">${s.seasonMonths.includes(i + 1) ? '●' : ''}</td>`).join('')}</tr>`).join('');
   $('#calendar').innerHTML = `<table class="cal"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`;
   $('#species-info').innerHTML = species.map(s => `<details><summary><i class="dot" style="--c:${s.color}"></i>${esc(s.name)} <small><i>${esc(s.latin)}</i></small></summary>
-    ${s.legal ? `<p><b>Raccolta consentita:</b> ${REGIONS.map(r => `${r} ${legalText(s.legal![r], ' e ')}`).join('; ')}.</p>` : `<p><b>Stagione:</b> ${esc(s.seasonNote)}</p>`}<p><b>Piante simbionti:</b> ${esc(s.hosts)}</p>
+    ${s.legal ? `<p><b>Raccolta consentita:</b> ${REGIONS.map(r => `${r} ${legalText(s.legal![r], ' e ')}`).join('; ')}.</p>` : `<p><b>Stagione:</b> ${esc(s.seasonNote)}</p>`}${s.curve ? `<p><b>📆 Periodo migliore:</b> ${esc(s.curve.summary)}</p>` : ''}<p><b>Piante simbionti:</b> ${esc(s.hosts)}</p>
     <p><b>Suolo:</b> ${esc(s.soil)}</p><p><b>Quota ideale:</b> ${s.altitude.optLo}–${s.altitude.optHi} m</p>
     ${s.exposure ? `<p><b>☀️ Esposizione e ambiente:</b> ${esc(s.exposure)}</p>` : ''}
     ${s.where ? `<p><b>🔎 Dove cercarlo:</b> ${esc(s.where)}</p>` : ''}
     ${s.look ? `<p><b>👃 Come riconoscerlo:</b> ${esc(s.look)}</p>` : ''}
     ${s.tips ? `<p><b>💡 Consigli:</b> ${esc(s.tips)}</p>` : ''}
-    <p><b>Cosa guarda il punteggio:</b></p><ul>${s.windows.map(w => `<li>${esc(w.label)}</li>`).join('')}</ul></details>`).join('');
+    <p><b>Cosa guarda il punteggio:</b></p><ul>${s.windows.map(w => `<li>${esc(w.label)}${w.months ? ` <small class="muted">per la raccolta ${monthName(w.months[0])}–${monthName(w.months[w.months.length - 1])}</small>` : ''}</li>`).join('')}</ul></details>`).join('');
   $('#sources').innerHTML = meta.sources.map(s => `<li>${esc(s)}</li>`).join('');
 }
 

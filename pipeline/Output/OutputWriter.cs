@@ -45,8 +45,14 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
             var weatherScores = new Dictionary<string, int[]>();
             var keyRain = new Dictionary<string, int[]>();
             var rel = new Dictionary<string, string>();
-            // Finestra meteo decisiva (peso maggiore): la mostriamo in classifica "solo meteo".
-            int keyIdx = Array.IndexOf(s.Windows, s.Windows.MaxBy(x => x.Weight));
+            // Finestra meteo decisiva del mese (peso maggiore): la mostriamo in classifica "solo meteo".
+            var keyIdx = months.Select(m =>
+            {
+                var win = ScoringEngine.WindowsFor(s, m.Month);
+                return Array.IndexOf(win, win.MaxBy(x => x.Weight));
+            }).ToArray();
+            var keyWin = months.Select((m, i) => s.SeasonMonths.Contains(m.Month) ? ScoringEngine.WindowsFor(s, m.Month)[keyIdx[i]] : null).ToArray();
+            var mainWin = s.Windows.MaxBy(x => x.Weight)!;
             string?[] keyPeriods = new string?[months.Count];
             foreach (var c in comuni)
             {
@@ -54,9 +60,9 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
                 var results = months.Select(m => ScoringEngine.Score(c, s, w, m.Year, m.Month)).ToList();
                 scores[c.Id] = results.Select(r => (int)Math.Round(r.Score * 100)).ToArray();
                 weatherScores[c.Id] = results.Select(r => (int)Math.Round(r.Weather * 100)).ToArray();
-                keyRain[c.Id] = results.Select(r => r.InSeason ? (int)Math.Round(r.Windows[keyIdx].Rain) : -1).ToArray();
+                keyRain[c.Id] = results.Select((r, i) => r.InSeason ? (int)Math.Round(r.Windows[keyIdx[i]].Rain) : -1).ToArray();
                 for (int i = 0; i < results.Count; i++)
-                    if (results[i].InSeason) keyPeriods[i] ??= results[i].Windows[keyIdx].Period;
+                    if (results[i].InSeason) keyPeriods[i] ??= results[i].Windows[keyIdx[i]].Period;
                 rel[c.Id] = new string(results.Select(r => !r.InSeason ? '-' : r.Reliability switch
                 {
                     Reliability.High => 'a',
@@ -95,7 +101,15 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
                 weather = weatherScores,
                 rel,
                 known,
-                key = new { label = s.Windows[keyIdx].Label, opt = s.Windows[keyIdx].Rain?.Opt, periods = keyPeriods, rain = keyRain },
+                key = new
+                {
+                    label = mainWin.Label,
+                    opt = mainWin.Rain?.Opt,
+                    labels = keyWin.Select(x => x?.Label),
+                    opts = keyWin.Select(x => x?.Rain?.Opt),
+                    periods = keyPeriods,
+                    rain = keyRain,
+                },
             });
         }
 

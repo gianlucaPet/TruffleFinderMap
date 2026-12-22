@@ -33,7 +33,7 @@ pipeline/ (.NET 10)  ── ogni notte ──►  web/public/data/*.json  ──
    - climatologia 2017–2024, scaricata una sola volta.
 
    Il meteo è calcolato su celle da 0,25° (circa 25 km); la climatologia su celle da 0,5°, poi allineata al punto della cella fine con i mesi osservati (temperatura per intero, pioggia per metà): i due punti possono stare a quote molto diverse. Le temperature di ogni comune e di ogni zona da 1 km vengono poi riportate alla loro quota (−0,65 °C ogni 100 m, fasce da 100 m). Tutto resta in cache in `pipeline/.cache`.
-6. **Punteggio** (`pipeline/Scoring/ScoringEngine.cs`): `punteggio = habitat × meteo`.
+6. **Punteggio** (`pipeline/Scoring/ScoringEngine.cs`): `punteggio = habitat × meteo`, poi ridotto dall'app secondo il periodo (vedi sotto).
    - **Habitat** = quota adatta × (0,25 × terreno utilizzabile + 0,75 × bosco simbionte) × (0,4 + 0,6 × terreno adatto) × (0,75 + 0,25 × zona nota).
      - Terreno utilizzabile = tutto tranne aree urbane, acque, spiagge, rocce nude e ghiacciai: lì l'habitat va a zero.
      - Il bosco è pieno quando le piante simbionti pesate coprono almeno il 35% della superficie (`hostClasses` in `species.json`; per bianco e nero liscio `fullCover` 20%, perché vivono in strisce di bosco lungo fossi e golene). "Colture con spazi naturali" (243) conta in parte: nella CORINE dell'Umbria lì dentro finiscono i boschetti.
@@ -42,10 +42,11 @@ pipeline/ (.NET 10)  ── ogni notte ──►  web/public/data/*.json  ──
      - Il terreno è pieno quando l'idoneità media pesata è almeno 0,75 (`soilClasses`).
      - 100 = quota giusta, bosco e terreno ideali, zona nota e meteo perfetto.
    - **Meteo**: per ogni "finestra critica" della specie (es. pioggia giu–ago per il bianco) si valutano pioggia, giorni secchi consecutivi, temperatura e gelate. Il fattore peggiore pesa di più.
+   - **Periodo** (`curve` in `species.json`, applicato in `web/src/season.ts`): riduzione per fascia del mese, al massimo del 20%; con fonti deboli (`weak`) al massimo del 5%. La scheda mostra la nota che lo spiega.
    - **Affidabilità**: *alta* se i dati sono soprattutto osservati o previsti a breve, *bassa* se pesano le medie storiche.
 
 Nell'app, la **classifica** ha due modalità, disponibili anche come colore della mappa nei Filtri:
-- **Probabilità complessiva**: habitat × meteo.
+- **Probabilità complessiva**: habitat × meteo × periodo.
 - **Solo meteo favorevole**: ordina i comuni per quanto il meteo è stato adatto a quella specie e mostra i mm di pioggia della finestra decisiva (es. "💧 182 mm giu–ago ✓").
 
 Requisiti e calendari delle specie sono in `pipeline/Data/Static/species.json`: sono modificabili senza toccare il codice. I calendari sono **indicativi**: verifica sempre quello ufficiale della tua Regione.
@@ -90,8 +91,8 @@ Un passo alla volta: si sviluppa, si prova, poi si passa al successivo.
 
 - [x] **3. Date legali verificate**: prese dai testi di legge delle tre regioni, in `species.json` (`legal`), e mostrate nella pagina Info.
 - [x] **4. Raccolta chiusa per regione**: dove la raccolta è chiusa, comuni e zone non sono colorati e non entrano in classifica; la scheda dice quando riapre.
-- [x] **5. Inizio, metà e fine mese**: tre pulsanti sotto il cursore del mese (1–10, 11–20, 21–ultimo giorno). Una fascia aperta solo in parte resta in stagione, con la data ("fino al 15 gennaio"). Il punteggio è lo stesso nelle tre fasce: cambia al passo 6.
-- [ ] **6. Curva stagionale per specie**: fattore sul punteggio, riduzione massima di circa il 30%, con una riga nel "Perché". Nessuna riduzione dove non ci sono fonti sul picco.
+- [x] **5. Inizio, metà e fine mese**: tre pulsanti sotto il cursore del mese (1–10, 11–20, 21–ultimo giorno). Una fascia aperta solo in parte resta in stagione, con la data ("fino al 15 gennaio"). Il punteggio è lo stesso nelle tre fasce: cambia dal passo 6.
+- [x] **6. Curva stagionale per specie**: riduzione del punteggio per fascia del mese (massimo 20%, 5% con fonti deboli) e una nota nella scheda. Nessuna riduzione dove non ci sono fonti sul picco. Lo scorzone d'autunno ha regole meteo sue, uguali a quelle dell'uncinato.
 
 **Dati nuovi**
 
@@ -102,6 +103,19 @@ Un passo alla volta: si sviluppa, si prova, poi si passa al successivo.
 - [ ] **11. Stazioni meteo vere, Umbria e Marche**: Servizio Idrografico Umbria (open data) e SIRMIP/AMAP Marche.
 
 ### Periodi migliori per specie (passo 6)
+
+Riduzioni applicate:
+
+| Specie | Riduzione del punteggio | Fonti |
+|---|---|---|
+| Bianco | −15% fine settembre e inizio ottobre, −10% metà ottobre, −5% fine ottobre | discrete |
+| Nero pregiato | −20% da metà novembre, −15% metà marzo | buone |
+| Scorzone | −15% fine maggio e inizio giugno, −10% metà giugno, −5% fine giugno | buone |
+| Bianchetto | −5% gennaio e aprile | deboli: parlano di qualità, non di quantità |
+| Nero liscio | −3% inizio ottobre | deboli: una sola |
+| Uncinato, brumale | nessuna, solo una nota a fine stagione | nessun picco chiaro |
+
+Le percentuali sono una nostra stima prudente: le fonti dicono quando rende di più, non di quanto.
 
 - bianco: inizio ottobre debole, picco di solito a novembre ([guida Toscana](https://tvoi-concierge.com/it/guides/truffle-season-tuscany/), [Carlino 2023](https://www.ilrestodelcarlino.it/pesaro/cronaca/tartufo-bianco-pregiato-prezzo-2a7c3abf)). Il calo a fine dicembre è incerto: in Umbria è stata segnalata una raccolta più proficua dalla seconda metà di dicembre ([Regione Umbria, gennaio 2023](https://consiglio.regione.umbria.it/node/74402/printable/pdf));
 - scorzone: prima produzione a maggio–giugno, la più abbondante e migliore da luglio a settembre ([Regione Marche 2024](https://www.regione.marche.it/Portals/0/Agricoltura/Tartuficoltura/Schede%20sul%20tartufo%20delle%20Marche%20rev2024.pdf)). In Ungheria il picco è metà giugno–metà agosto ([Büntgen 2017](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0170375)). Quindi giugno un po' ridotto, luglio e agosto pieni;

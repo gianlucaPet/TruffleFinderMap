@@ -1,4 +1,4 @@
-import type { LegalPeriod, Species } from './types';
+import type { CurveStep, LegalPeriod, Species } from './types';
 
 // Non importa util.ts: usa import.meta.env, che nei test con node non esiste.
 const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
@@ -43,6 +43,17 @@ export function seasonStatus(sp: Pick<Species, 'seasonMonths' | 'legal'>, region
   const to = end < monthEnd ? withDay('al', end) : '';
   const days = from && to ? `${from} ${to}` : from || (to && `fino ${to}`);
   return { open: true, text: days && `${days} ${MONTHS[month - 1]}` };
+}
+
+/** Passo della curva stagionale per la fascia, se la specie ne ha uno. */
+export function curveStep(sp: Pick<Species, 'curve'>, monthKey: string, part: Part): CurveStep | undefined {
+  const when = `${Number(monthKey.slice(5))}-${PART_LABEL[part]}`;
+  return sp.curve?.steps.find(s => s.when.includes(when));
+}
+
+/** Punteggio ridotto secondo la curva stagionale; chi era sopra zero ci resta. */
+export function withCurve(score: number, step: CurveStep | undefined): number {
+  return step?.cut && score > 0 ? Math.max(1, Math.round(score * (100 - step.cut) / 100)) : score;
 }
 
 /** Confronta mese e giorno come numero MMGG; se la fine precede l'inizio il periodo passa l'anno. */

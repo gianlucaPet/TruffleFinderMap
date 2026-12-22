@@ -157,6 +157,30 @@ public class ScoringEngineTests
     }
 
     [Fact]
+    public void OgniMeseDiStagione_HaLeSueFinestreMeteo()
+    {
+        foreach (var s in AllSpecies)
+            foreach (int m in s.SeasonMonths)
+                Assert.NotEmpty(ScoringEngine.WindowsFor(s, m));
+    }
+
+    [Fact]
+    public void Scorzone_InAutunno_SegueLeStesseRegoleDellUncinato()
+    {
+        // Primavera secca, fine estate piovosa, dicembre freddo: conta la fine estate, non la primavera né il caldo.
+        double Weather(string id, int month, int dryFrom, int dryTo) => ScoringEngine.Score(Comune(500, id), Sp(id),
+            Series(new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31), m => m >= dryFrom && m <= dryTo ? 5 : 120, tmean: 6), 2026, month).Weather;
+
+        foreach (int month in new[] { 10, 11, 12 })
+        {
+            Assert.Equal(1.0, Weather("aestivum", month, 3, 5), 3);
+            Assert.True(Weather("aestivum", month, 8, 9) < 0.5);
+            Assert.Equal(Weather("uncinatum", month, 8, 9), Weather("aestivum", month, 8, 9), 3);
+        }
+        Assert.True(Weather("aestivum", 7, 3, 5) < 0.5); // d'estate contano ancora le piogge di primavera
+    }
+
+    [Fact]
     public void FuoriStagione_Zero()
     {
         var w = Series(new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31), _ => 100);
