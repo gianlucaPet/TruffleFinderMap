@@ -38,7 +38,11 @@ public sealed record Species(
     Dictionary<string, double>? SoilClasses,
     Dictionary<string, double>? Topo,
     WeatherWindow[] Windows,
-    double? FullCover = null);
+    double? FullCover = null,
+    Dictionary<string, LegalPeriod[]>? Legal = null);
+
+/// <summary>Periodo di raccolta consentito: MM-GG oppure "last-sun-MM" (ultima domenica del mese); To prima di From = passa l'anno.</summary>
+public sealed record LegalPeriod(string From, string To, string? Note = null);
 
 public sealed record SpeciesFile(List<Species> Species);
 

@@ -76,6 +76,21 @@ public class ScoringEngineTests
     }
 
     [Fact]
+    public void DateLegali_PresentiEValide_PerOgniSpecieERegione()
+    {
+        foreach (var s in AllSpecies)
+        {
+            Assert.NotNull(s.Legal);
+            Assert.Equal(["Marche", "Toscana", "Umbria"], s.Legal.Keys.Order());
+            foreach (var p in s.Legal.Values.SelectMany(x => x))
+                foreach (var d in new[] { p.From, p.To })
+                    Assert.True(d.StartsWith("last-sun-")
+                        ? int.Parse(d[9..]) is >= 1 and <= 12
+                        : DateOnly.TryParseExact("2026-" + d, "yyyy-MM-dd", out _), $"{s.Id}: {d}");
+        }
+    }
+
+    [Fact]
     public void FuoriStagione_Zero()
     {
         var w = Series(new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31), _ => 100);

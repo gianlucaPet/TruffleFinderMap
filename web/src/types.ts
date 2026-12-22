@@ -10,6 +10,10 @@ export interface Meta {
 
 export interface Range4 { min: number; optLo: number; optHi: number; max: number }
 
+/** Periodo di raccolta consentito: MM-GG, oppure "last-sun-MM" = ultima domenica del mese. */
+export interface LegalPeriod { from: string; to: string; note?: string }
+export interface SpeciesFile { species: Species[]; legalSources?: Record<string, { law: string; url: string }> }
+
 export interface Species {
   id: string;
   name: string;
@@ -18,6 +22,8 @@ export interface Species {
   seasonMonths: number[];
   seasonStart: number;
   seasonNote: string;
+  /** Date legali di raccolta per regione. */
+  legal?: Record<string, LegalPeriod[]>;
   hosts: string;
   soil: string;
   exposure?: string;

@@ -13,6 +13,13 @@ export function monthName(m: number, long = false): string {
   return (long ? MONTHS_LONG : MONTHS)[m - 1];
 }
 
+/** Data legale leggibile: "10-01" → "1 ott", "last-sun-09" → "ultima dom. di set". */
+export function legalDate(d: string): string {
+  if (d.startsWith('last-sun-')) return `ultima dom. di\u00a0${MONTHS[Number(d.slice(9)) - 1]}`;
+  const [m, g] = d.split('-').map(Number);
+  return `${g}\u00a0${MONTHS[m - 1]}`;
+}
+
 export function esc(s: string): string {
   return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }

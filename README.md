@@ -87,7 +87,7 @@ Un passo alla volta: si sviluppa, si prova, poi si passa al successivo.
 
 **Calendario e periodi** (dettagli e fonti sotto)
 
-- [ ] **3. Date legali verificate**: controllare Toscana e Umbria sui testi ufficiali, metterle in `species.json` per regione e mostrarle nella pagina Info.
+- [x] **3. Date legali verificate**: prese dai testi di legge delle tre regioni, in `species.json` (`legal`), e mostrate nella pagina Info.
 - [ ] **4. Raccolta chiusa per regione**: comuni e zone risultano fuori stagione nei mesi in cui la loro regione è chiusa. Corregge gli errori del calendario di oggi.
 - [ ] **5. Inizio, metà e fine mese**: tre pulsanti sotto il cursore del mese (1–10, 11–20, 21–ultimo giorno). Le fasce a raccolta chiusa risultano fuori stagione.
 - [ ] **6. Curva stagionale per specie**: fattore sul punteggio, riduzione massima di circa il 30%, con una riga nel "Perché". Nessuna riduzione dove non ci sono fonti sul picco.
@@ -113,7 +113,28 @@ Un passo alla volta: si sviluppa, si prova, poi si passa al successivo.
 
 ### Date legali di raccolta (passi 3 e 4)
 
-- Marche ([schede regionali 2024](https://www.regione.marche.it/Portals/0/Agricoltura/Tartuficoltura/Schede%20sul%20tartufo%20delle%20Marche%20rev2024.pdf)): bianco 1/10–15/1, bianchetto 15/1–15/4, nero pregiato 1/12–15/3 (dal 15/11 per i residenti nei comuni al confine con l'Abruzzo), brumale 1/1–15/3, scorzone 1/6–31/8 e 1/10–31/12, uncinato e nero liscio 1/10–31/12;
-- Toscana ([L.R. 36/2023, da un'associazione di tartufai](https://tartufaisenesi.it/calendario-e-orari-per-la-raccolta-dei-tartufi-in-toscana/)): bianco 1/10–15/1, bianchetto e brumale 15/1–15/4, nero pregiato 15/11–15/3, scorzone 1/6–31/8 e 1/10–30/11, uncinato 1/10–15/1, nero liscio 1/10–31/12. Da verificare sul testo ufficiale;
-- Umbria: bianco dall'ultima domenica di settembre al 31/12 ([date 2026](https://www.andareatartufi.it/2026/08/24/tartufo-bianco-2026-le-date-di-apertura-regione-per-regione/)). Le altre specie sono da prendere dal regolamento regionale;
-- differenze con l'app di oggi: bianco chiuso a gennaio (in Toscana e Marche è aperto fino al 15), nero liscio aperto a settembre e scorzone a maggio (in Toscana e Marche sono chiusi), bianchetto aperto fino a fine aprile (in Toscana e Marche chiude il 15).
+Verificate sui testi di legge il 22/12/2026. I dati sono in `species.json`, campo `legal`.
+
+| Specie | Toscana | Umbria | Marche |
+|---|---|---|---|
+| Bianco | 1/10–15/1 | ultima dom. di settembre–31/12 | 1/10–15/1 |
+| Nero pregiato | 15/11–15/3 | 1/12–15/3 | 1/12–15/3 (dal 15/11 nei comuni al confine con l'Abruzzo) |
+| Bianchetto | 15/1–15/4 | 15/1–15/4 | 15/1–15/4 |
+| Scorzone | 1/6–31/8 e 1/10–30/11 | ultima dom. di maggio–31/8 | 1/6–31/8 e 1/10–31/12 |
+| Uncinato | 1/10–15/1 | 1/10–31/1 | 1/10–31/12 |
+| Brumale | 15/1–15/4 | 1/1–15/3 | 1/1–15/3 |
+| Nero liscio | 1/10–31/12 | 1/10–31/12 | 1/10–31/12 |
+
+- Toscana: [L.R. 36/2023](https://www.comune.pontassieve.fi.it/system/files/2026-08/legge_2023_36_v9-1.pdf), art. 8 (testo aggiornato all'11/07/2024). Maggio e settembre sono chiusi per tutte le specie.
+- Umbria: [L.R. 12/2015](https://leggi.alumbria.it/mostra_atto.php?id=81446&v=FI%2CTE%2CIS%2CVE%2CSA&m=5), art. 110 (versione vigente dal 14/11/2024). La Giunta può variare le date in base al clima.
+- Marche: [allegato A della L.R. 5/2013](https://www.consiglio.marche.it/banche_dati_e_documentazione/iter_degli_atti/pdl/pdf/d_leg274_11.pdf), sostituito dalla legge approvata il 6/8/2024 (L.R. 17/2024).
+
+Differenze con i mesi usati oggi per il punteggio, da correggere al passo 4:
+
+- bianco: a gennaio l'app lo dà chiuso, ma in Toscana e Marche è aperto fino al 15;
+- nero liscio: a settembre l'app lo dà aperto, ma è chiuso in tutte e tre le regioni;
+- scorzone: a maggio l'app lo dà aperto, ma è chiuso in Toscana e Marche, e in Umbria apre solo l'ultima domenica;
+- uncinato: a gennaio l'app lo dà chiuso, ma è aperto in Toscana fino al 15 e in Umbria fino al 31;
+- brumale: in Toscana apre il 15 gennaio e ad aprile è ancora aperto fino al 15;
+- nero pregiato: in Toscana apre già il 15 novembre;
+- bianchetto: apre il 15 gennaio e chiude il 15 aprile, mentre l'app usa i mesi interi.

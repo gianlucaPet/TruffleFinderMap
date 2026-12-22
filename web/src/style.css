@@ -216,6 +216,12 @@ dialog label { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; 
 dialog input, dialog select { height: 40px; border-radius: 8px; border: 1px solid var(--line); padding: 0 10px; font: inherit; }
 
 /* --- info --- */
+.legal { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 0.78rem; }
+.legal th, .legal td { border-bottom: 1px solid var(--line); padding: 7px 5px; text-align: left; vertical-align: top; }
+.legal th { font-weight: 600; }
+.legal thead th { color: var(--muted); font-weight: 500; }
+.legal small { color: var(--muted); }
+.legal .dot { margin-right: 4px; }
 .cal { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
 .cal th { font-weight: 500; text-align: left; padding: 4px; }
 .cal thead th { text-align: center; color: var(--muted); }

@@ -6,8 +6,8 @@ import { bindChartTips, rainChart } from './chart';
 import { cellBounds, cellName, cellScore, cellsGeoJson, loadCellDetails, loadGrid, loadGridSpecies, type GridMeta, type GridSpecies, knownShare, usable } from './grid';
 import { computeMicro, MICRO_WANTS } from './microhabitat';
 import { addFind, addReserved, deleteFind, deleteReserved, exportAll, findsGeoJson, importAll, loadFinds, loadReserved, parseReserved, reservedGeoJson } from './finds';
-import type { ComuneDetail, ComuneProps, Meta, Reserved, ScoresFile, Species } from './types';
-import { BASE, CLC_LABEL, esc, getJson, monthLabel, monthName, RELIABILITY, SCALE, scoreColor, scoreInk, scoreWord, SOIL_LABEL, SOURCE_LABEL } from './util';
+import type { ComuneDetail, ComuneProps, LegalPeriod, Meta, Reserved, ScoresFile, Species, SpeciesFile } from './types';
+import { BASE, CLC_LABEL, esc, getJson, legalDate, monthLabel, monthName, RELIABILITY, SCALE, scoreColor, scoreInk, scoreWord, SOIL_LABEL, SOURCE_LABEL } from './util';
 
 interface State {
   species: string;
@@ -28,6 +28,7 @@ const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)
 
 let meta: Meta;
 let species: Species[];
+let legalSources: SpeciesFile['legalSources'];
 let comuni: GeoJSON.FeatureCollection<GeoJSON.Geometry, ComuneProps>;
 let comuneById = new Map<string, ComuneProps>();
 let scores: ScoresFile | null = null;
@@ -112,7 +113,7 @@ map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 async function init() {
   [meta, species, comuni, sharedReserved] = await Promise.all([
     getJson<Meta>('data/meta.json'),
-    getJson<{ species: Species[] }>('data/species.json').then(s => s.species),
+    getJson<SpeciesFile>('data/species.json').then(s => { legalSources = s.legalSources; return s.species; }),
     getJson<GeoJSON.FeatureCollection<GeoJSON.Geometry, ComuneProps>>('data/comuni.geojson'),
     getJson<GeoJSON.FeatureCollection>('data/reserved.geojson').then(parseReserved).catch(() => [] as Reserved[]),
   ]);
@@ -495,6 +496,16 @@ function section(id: string, icon: string, title: string, info: string, html: st
     <div class="sec-body">${html}</div></details>`;
 }
 
+function goBtn(lat: number, lon: number, label: string): string {
+  return `<div class="btn-row"><a class="btn primary" href="https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(5)},${lon.toFixed(5)}" target="_blank" rel="noopener">${label}</a></div>`;
+}
+
+/** Senza un punto migliore si va al centro della zona. */
+function centerBtn(k: number): string {
+  const [w, s, e, n] = cellBounds(grid!, k);
+  return goBtn((s + n) / 2, (w + e) / 2, '🧭 Portami al punto') + '<p class="muted small">Porta al centro della zona.</p>';
+}
+
 async function renderCellSheet(k: number) {
   if (!grid) return;
   $('#sheet').classList.add('open');
@@ -542,7 +553,7 @@ async function renderCellSheet(k: number) {
         ${m && inSeason ? `<br><span class="rel-badge ${RELIABILITY[m.rel].cls}">affidabilità ${RELIABILITY[m.rel].label}</span>` : ''}</div>
     </section>
     ${inSeason ? '' : `<p class="muted">Fuori stagione in questo mese (stagione: ${sp.seasonMonths.map(x => monthName(x)).join(', ')}).</p>`}
-    ${inSeason ? section('dove', '📍', 'Dove andare', '', '<div id="micro-box"><p class="muted">Calcolo versanti e valloni…</p></div>') : ''}
+    ${section('dove', '📍', 'Dove andare', '', inSeason ? '<div id="micro-box"><p class="muted">Calcolo versanti e valloni…</p></div>' : centerBtn(k))}
     ${inSeason ? section('zona', '⛰️', 'Zona', 'quota, bosco, terreno, esposizione', `<ul class="why">
       ${row(cls(alt, 0.6, 0.3), 'Quota', `quota adatta sul ${pct(alt)} della zona (ideale ${sp.altitude.optLo}–${sp.altitude.optHi} m)`, alt)}
       ${row(cls(cover, 0.6, 0.3), 'Bosco', (hosts.length ? 'adatti alla specie: ' + hosts.map(([c, f]) => `${CLC_LABEL[c] ?? c} ${pct(f)}`).join(', ') : 'nessun bosco adatto alla specie in questa zona') + (free < 0.9 ? `<br><small class="muted">${pct(1 - free)} della zona è città, acqua o roccia: lì niente tartufi</small>` : ''), cover)}
@@ -583,7 +594,8 @@ async function showMicro(k: number, sp: Species) {
   try {
     r = await computeMicro(cellBounds(grid, k), sp.id);
   } catch {
-    if (selectedCell === k) $('#micro-box')?.closest('details')?.remove();
+    const box = document.querySelector('#micro-box');
+    if (selectedCell === k && box) box.innerHTML = `<p class="muted">Forma del terreno non disponibile: il punto migliore non si può calcolare.</p>${centerBtn(k)}`;
     return;
   }
   if (selectedCell !== k || state.species !== sp.id) return;
@@ -604,9 +616,9 @@ async function showMicro(k: number, sp: Species) {
   box.innerHTML = r.where
     ? `<p>Per il <b>${esc(sp.name.toLowerCase().replace('tartufo ', ''))}</b> i punti più adatti sono <b>${esc(r.where)}</b>
         (<span class="micro-swatch"></span> in verde sulla mappa, ${pct}% della zona).</p>
-       ${r.best ? `<div class="btn-row"><a class="btn primary" href="https://www.google.com/maps/dir/?api=1&destination=${r.best.lat.toFixed(5)},${r.best.lon.toFixed(5)}" target="_blank" rel="noopener">📍 Portami al punto migliore</a></div>` : ''}
+       ${r.best ? goBtn(r.best.lat, r.best.lon, '📍 Portami al punto migliore') : centerBtn(k)}
        <p class="muted small">La specie preferisce: ${esc(MICRO_WANTS[sp.id] ?? '')}. Calcolo sulla forma del terreno (pixel di circa 30 m): controlla sul satellite che lì ci sia il bosco adatto.</p>`
-    : `<p class="muted">In questa zona la forma del terreno non ha punti particolarmente adatti alla specie (${esc(MICRO_WANTS[sp.id] ?? '')}).</p>`;
+    : `<p class="muted">In questa zona la forma del terreno non ha punti particolarmente adatti alla specie (${esc(MICRO_WANTS[sp.id] ?? '')}).</p>${centerBtn(k)}`;
 }
 
 /** Le zone migliori di un comune (per la scheda del comune). */
@@ -905,13 +917,29 @@ function showTab(tab: string) {
   if (tab === 'map') map.resize();
 }
 
+const REGIONS = ['Toscana', 'Umbria', 'Marche'];
+
+function legalText(periods: LegalPeriod[] | undefined, sep: string): string {
+  return (periods ?? []).map(p => `${legalDate(p.from)} – ${legalDate(p.to)}${p.note ? ` <small>(${esc(p.note)})</small>` : ''}`).join(sep) || '–';
+}
+
+/** Tabella delle date legali di raccolta per specie e regione, con le leggi di riferimento. */
+function renderLegal() {
+  if (!legalSources || !species.every(s => s.legal)) return;
+  $('#legal').innerHTML = `<h2>Quando si può raccogliere</h2>
+    <table class="legal"><thead><tr><th>Specie</th>${REGIONS.map(r => `<th>${r}</th>`).join('')}</tr></thead><tbody>
+    ${species.map(s => `<tr><th><i class="dot" style="--c:${s.color}"></i>${esc(s.name)}</th>${REGIONS.map(r => `<td>${legalText(s.legal![r], '<br>')}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <p class="muted small">Date dai testi di legge, controllate il 22 dicembre 2026: ${REGIONS.map(r => `<a href="${esc(legalSources![r].url)}" target="_blank" rel="noopener">${r}, ${esc(legalSources![r].law)}</a>`).join('; ')}. In Toscana maggio e settembre sono sempre chiusi. Le Regioni possono cambiare le date in base al clima: prima di uscire controlla gli avvisi della tua.</p>`;
+}
+
 function renderInfo() {
+  renderLegal();
   const head = Array.from({ length: 12 }, (_, i) => `<th>${monthName(i + 1).slice(0, 1).toUpperCase()}</th>`).join('');
   const rows = species.map(s => `<tr><th><i class="dot" style="--c:${s.color}"></i>${esc(s.name)}</th>
     ${Array.from({ length: 12 }, (_, i) => `<td class="${s.seasonMonths.includes(i + 1) ? 'in' : ''}" style="--c:${s.color}" title="${monthName(i + 1, true)}">${s.seasonMonths.includes(i + 1) ? '●' : ''}</td>`).join('')}</tr>`).join('');
   $('#calendar').innerHTML = `<table class="cal"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`;
   $('#species-info').innerHTML = species.map(s => `<details><summary><i class="dot" style="--c:${s.color}"></i>${esc(s.name)} <small><i>${esc(s.latin)}</i></small></summary>
-    <p><b>Stagione:</b> ${esc(s.seasonNote)}</p><p><b>Piante simbionti:</b> ${esc(s.hosts)}</p>
+    ${s.legal ? `<p><b>Raccolta consentita:</b> ${REGIONS.map(r => `${r} ${legalText(s.legal![r], ' e ')}`).join('; ')}.</p>` : `<p><b>Stagione:</b> ${esc(s.seasonNote)}</p>`}<p><b>Piante simbionti:</b> ${esc(s.hosts)}</p>
     <p><b>Suolo:</b> ${esc(s.soil)}</p><p><b>Quota ideale:</b> ${s.altitude.optLo}–${s.altitude.optHi} m</p>
     ${s.exposure ? `<p><b>☀️ Esposizione e ambiente:</b> ${esc(s.exposure)}</p>` : ''}
     ${s.where ? `<p><b>🔎 Dove cercarlo:</b> ${esc(s.where)}</p>` : ''}

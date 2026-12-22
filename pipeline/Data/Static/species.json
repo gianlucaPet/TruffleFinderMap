@@ -1,5 +1,11 @@
 {
-  "_note": "Requisiti e calendari INDICATIVI. Verificare sempre il calendario regionale vigente (L. 752/1985; L.R. Toscana 50/1995; L.R. Umbria 6/1994; L.R. Marche 5/2013) prima della raccolta. 'anchor: season' = mesi relativi al mese di inizio stagione (0 = mese di inizio); 'anchor: target' = mesi relativi al mese che stai guardando. 'rain' = pioggia totale (mm) nella finestra: sotto 'min' punteggio minimo, da 'opt' in su pieno. 'maxDry' = massimo di giorni consecutivi senza pioggia (<1 mm) tollerati. 'temp' = temperatura media della finestra (°C). 'frost' = temperatura minima assoluta: da 'ok' in su nessun danno, a 'bad' danno pieno.",
+  "_note": "Requisiti e calendari INDICATIVI. Verificare sempre il calendario regionale vigente (L. 752/1985; L.R. Toscana 36/2023; L.R. Umbria 12/2015; L.R. Marche 5/2013) prima della raccolta. 'anchor: season' = mesi relativi al mese di inizio stagione (0 = mese di inizio); 'anchor: target' = mesi relativi al mese che stai guardando. 'rain' = pioggia totale (mm) nella finestra: sotto 'min' punteggio minimo, da 'opt' in su pieno. 'maxDry' = massimo di giorni consecutivi senza pioggia (<1 mm) tollerati. 'temp' = temperatura media della finestra (°C). 'frost' = temperatura minima assoluta: da 'ok' in su nessun danno, a 'bad' danno pieno.",
+  "_legal": "Date di raccolta per regione dai testi di legge, verificate il 2026-12-22. from/to = MM-GG; 'last-sun-MM' = ultima domenica del mese. Se 'to' viene prima di 'from' il periodo passa l'anno. Le Regioni possono variarle in base al clima.",
+  "legalSources": {
+    "Toscana": { "law": "L.R. 36/2023, art. 8", "url": "https://www.regione.toscana.it/-/tartufi-avviso-per-il-calendario-di-raccolta" },
+    "Umbria": { "law": "L.R. 12/2015, art. 110", "url": "https://leggi.alumbria.it/mostra_atto.php?id=81446&v=FI%2CTE%2CIS%2CVE%2CSA&m=5" },
+    "Marche": { "law": "L.R. 5/2013, allegato A (sostituito dalla L.R. 17/2024)", "url": "https://www.consiglio.marche.it/banche_dati_e_documentazione/leggi/trova.php?info=legge:2013-04-03;5" }
+  },
   "species": [
     {
       "id": "magnatum",
@@ -9,6 +15,7 @@
       "seasonMonths": [10, 11, 12],
       "seasonStart": 10,
       "seasonNote": "Indicativo ott–dic (in Toscana dal 1° ottobre o ultima domenica di settembre; in alcune regioni proroghe fino a gennaio).",
+      "legal": { "Toscana": [{ "from": "10-01", "to": "01-15" }], "Umbria": [{ "from": "last-sun-09", "to": "12-31" }], "Marche": [{ "from": "10-01", "to": "01-15" }] },
       "hosts": "Pioppo, salice, tiglio, roverella, cerro, carpino nero; fondovalle, impluvi, fossi e golene",
       "soil": "Marnoso-calcareo, sciolto, fresco e umido tutto l'anno; pH 7–8,5",
       "exposure": "Posti freschi e umidi tutto l'anno: fondovalle, impluvi, bordi di fossi e torrenti, versanti ombreggiati esposti a nord. Teme il sole diretto e i terreni che si seccano d'estate.",
@@ -34,6 +41,7 @@
       "seasonMonths": [12, 1, 2, 3],
       "seasonStart": 12,
       "seasonNote": "Indicativo dic–metà marzo (in alcune regioni da metà novembre).",
+      "legal": { "Toscana": [{ "from": "11-15", "to": "03-15" }], "Umbria": [{ "from": "12-01", "to": "03-15" }], "Marche": [{ "from": "12-01", "to": "03-15", "note": "dal 15 nov nei comuni al confine con l'Abruzzo" }] },
       "hosts": "Roverella, leccio, cerro, nocciolo, carpino nero; versanti soleggiati, radure (pianelli bruciati)",
       "soil": "Calcareo, pietroso, ben drenato; pH 7,5–8,5",
       "exposure": "Versanti assolati e caldi, esposti a sud e sud-ovest, ben drenati. Terreni calcarei sassosi, poco profondi, che si asciugano in fretta dopo la pioggia. Ama la luce: boschi radi, radure, margini.",
@@ -58,6 +66,7 @@
       "seasonMonths": [1, 2, 3, 4],
       "seasonStart": 1,
       "seasonNote": "Indicativo metà gennaio–30 aprile.",
+      "legal": { "Toscana": [{ "from": "01-15", "to": "04-15" }], "Umbria": [{ "from": "01-15", "to": "04-15" }], "Marche": [{ "from": "01-15", "to": "04-15" }] },
       "hosts": "Pinete (pino domestico, marittimo, d'Aleppo, nero), anche costiere; querce, tiglio, pioppo",
       "soil": "Sabbioso o sciolto, adattabile; pH 6,5–8",
       "exposure": "Molto adattabile: zone luminose e ventilate, sia in pianura costiera sia in collina. Sopporta bene il sole e i terreni poveri.",
@@ -81,6 +90,7 @@
       "seasonMonths": [5, 6, 7, 8],
       "seasonStart": 6,
       "seasonNote": "Indicativo giugno–agosto (in alcune regioni da maggio).",
+      "legal": { "Toscana": [{ "from": "06-01", "to": "08-31" }, { "from": "10-01", "to": "11-30" }], "Umbria": [{ "from": "last-sun-05", "to": "08-31" }], "Marche": [{ "from": "06-01", "to": "08-31" }, { "from": "10-01", "to": "12-31" }] },
       "hosts": "Querce, nocciolo, carpino nero, faggio, pino nero",
       "soil": "Calcareo, molto adattabile",
       "exposure": "Il più adattabile: sole e mezz'ombra, versanti a sud come a nord, dalla collina alla montagna. Vuole terreni calcarei ben drenati.",
@@ -104,6 +114,7 @@
       "seasonMonths": [10, 11, 12],
       "seasonStart": 10,
       "seasonNote": "Indicativo ottobre–dicembre.",
+      "legal": { "Toscana": [{ "from": "10-01", "to": "01-15" }], "Umbria": [{ "from": "10-01", "to": "01-31" }], "Marche": [{ "from": "10-01", "to": "12-31" }] },
       "hosts": "Querce, nocciolo, carpino, faggio; quote più alte dello scorzone",
       "soil": "Calcareo",
       "exposure": "È lo stesso tartufo dello scorzone, nella forma autunnale. Preferisce posti più freschi e umidi: versanti esposti a nord, quote più alte, boschi chiusi e ombrosi.",
@@ -127,6 +138,7 @@
       "seasonMonths": [1, 2, 3],
       "seasonStart": 1,
       "seasonNote": "Indicativo gennaio–metà marzo (in alcune regioni da metà novembre).",
+      "legal": { "Toscana": [{ "from": "01-15", "to": "04-15" }], "Umbria": [{ "from": "01-01", "to": "03-15" }], "Marche": [{ "from": "01-01", "to": "03-15" }] },
       "hosts": "Querce, nocciolo, carpino, tiglio; zone più fresche e umide del nero pregiato",
       "soil": "Calcareo-argilloso, più compatto",
       "exposure": "Più fresco e umido del nero pregiato: fondovalle, versanti esposti a nord, bordi di fossi, terreni più profondi e meno drenati. Nelle tartufaie di nero pregiato occupa spesso le parti più ombrose e umide.",
@@ -151,6 +163,7 @@
       "seasonMonths": [9, 10, 11, 12],
       "seasonStart": 9,
       "seasonNote": "Indicativo settembre–dicembre.",
+      "legal": { "Toscana": [{ "from": "10-01", "to": "12-31" }], "Umbria": [{ "from": "10-01", "to": "12-31" }], "Marche": [{ "from": "10-01", "to": "12-31" }] },
       "hosts": "Pioppo, salice, querce, nocciolo; spesso con il bianco pregiato",
       "soil": "Argilloso, umido; pH 7–8",
       "exposure": "Come il bianco pregiato: zone fresche e umide, fondovalle e vicinanza a fossi e torrenti, spesso in ombra.",
