@@ -541,9 +541,6 @@ async function renderCellSheet(k: number) {
       <div><b>${esc(sp.name)}</b> · ${monthLabel(mKey, true)}<br>Probabilità <b>${scoreWord(v, inSeason)}</b>
         ${m && inSeason ? `<br><span class="rel-badge ${RELIABILITY[m.rel].cls}">affidabilità ${RELIABILITY[m.rel].label}</span>` : ''}</div>
     </section>
-    <div class="btn-row">
-      <a class="btn primary" href="https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(5)},${lon.toFixed(5)}" target="_blank" rel="noopener">🧭 Portami qui</a>
-    </div>
     ${inSeason ? '' : `<p class="muted">Fuori stagione in questo mese (stagione: ${sp.seasonMonths.map(x => monthName(x)).join(', ')}).</p>`}
     ${inSeason ? section('dove', '📍', 'Dove andare', '', '<div id="micro-box"><p class="muted">Calcolo versanti e valloni…</p></div>') : ''}
     ${inSeason ? section('zona', '⛰️', 'Zona', 'quota, bosco, terreno, esposizione', `<ul class="why">
