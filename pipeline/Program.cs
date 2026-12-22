@@ -62,7 +62,7 @@ switch (command)
         var obsStart = current.AddMonths(-(monthsBack + 8));
 
         // Client a parte: le risposte dei servizi regionali sono grandi e si scaricano compresse.
-        using var gzip = new HttpClient(new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.All }) { Timeout = TimeSpan.FromMinutes(1) };
+        using var gzip = new HttpClient(new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.All }) { Timeout = TimeSpan.FromMinutes(2) };
         gzip.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible)");
         var stations = new RainStations([new SirToscanaSource(gzip)], paths, Log);
 

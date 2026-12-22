@@ -105,7 +105,8 @@ public class RainStationsTests
         public List<string> Asked { get; } = [];
         public string Key => "finta";
         public string Label => "finta";
-        public Task<List<RainStation>> StationsAsync(int year) =>
+        public int ListErrors { get; set; }
+        public Task<List<RainStation>> StationsAsync(int year) => ListErrors-- > 0 ? Task.FromException<List<RainStation>>(new TaskCanceledException("lento")) :
             Task.FromResult(Enumerable.Range(0, n).Select(i => new RainStation($"S{i:000}", $"S{i:000}", 43 + i * 0.001, 11)).ToList());
         public Task<Dictionary<DateOnly, double>> RainAsync(RainStation s)
         {
@@ -124,7 +125,8 @@ public class RainStationsTests
             var paths = Paths.Discover(root);
             var today = new DateOnly(2026, 1, 10);
             // 6 stazioni con dati illeggibili: le altre si scaricano lo stesso
-            var src = new FakeSource(10, i => i < 6 ? new System.Text.Json.JsonException("rotta") : null);
+            // elenco lento: i primi 2 tentativi scadono, il terzo riesce
+            var src = new FakeSource(10, i => i < 6 ? new System.Text.Json.JsonException("rotta") : null) { ListErrors = 2 };
             var r = new RainStations([src], paths, _ => { }, TimeSpan.Zero);
             await r.LoadAsync(today);
             Assert.Equal((10, 4), (src.Asked.Count, r.Count));

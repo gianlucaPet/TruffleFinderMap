@@ -81,11 +81,11 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
     public const double MaxNearestKm = 12;
     private const double RadiusKm = 25;
     private const int Neighbours = 5;
-    /// <summary>Serie aggiornate a ogni avvio: ognuna si rinnova circa ogni 3 giorni, senza pesare sul server.</summary>
-    private const int UpdatesPerRun = 130;
     private const int MaxFailures = 5;
+    /// <summary>L'elenco delle stazioni a volte impiega più di un minuto: senza, la rete intera andrebbe persa.</summary>
+    private const int ListAttempts = 4;
     /// <summary>Tempo massimo per rete a ogni avvio: un servizio lento non deve bloccare la pubblicazione notturna.</summary>
-    private static readonly TimeSpan MaxTime = TimeSpan.FromMinutes(25);
+    private static readonly TimeSpan MaxTime = TimeSpan.FromMinutes(45);
     public static readonly DateOnly FirstDay = new(WeatherStore.ClimFirstYear, 1, 1);
 
     private sealed record Cache(DateOnly Start, List<double?> Rain, DateOnly Checked);
@@ -93,6 +93,19 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
 
     private List<Loaded> _all = [];
     public int Count => _all.Count;
+
+    private async Task<List<RainStation>> StationListAsync(IRainStationSource src, int year)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try { return await src.StationsAsync(year); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException && attempt < ListAttempts)
+            {
+                log($"  {src.Label}: elenco non disponibile ({ex.Message}), riprovo…");
+                await Task.Delay((pause ?? TimeSpan.FromSeconds(1)) * 10 * attempt);
+            }
+        }
+    }
 
     /// <summary>Un file rovinato vale come assente: la serie si riscarica.</summary>
     private static T? TryRead<T>(string file) where T : class
@@ -110,7 +123,7 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
             List<RainStation> stations;
             try
             {
-                stations = await src.StationsAsync(today.Year);
+                stations = await StationListAsync(src, today.Year);
                 if (stations.Count == 0) throw new InvalidDataException("elenco vuoto");
                 Json.Write(listFile, stations);
             }
@@ -126,7 +139,7 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
             var caches = new Dictionary<string, Cache>();
             foreach (var s in stations) if (TryRead<Cache>(FileOf(s)) is { Rain: not null } c) caches[s.Id] = c;
             var due = stations.Where(s => !caches.ContainsKey(s.Id))
-                .Concat(stations.Where(s => caches.TryGetValue(s.Id, out var c) && c.Checked < today).OrderBy(s => caches[s.Id].Checked).Take(UpdatesPerRun))
+                .Concat(stations.Where(s => caches.TryGetValue(s.Id, out var c) && c.Checked < today).OrderBy(s => caches[s.Id].Checked))
                 .ToList();
             if (due.Count > 0) log($"Pluviometri {src.Label}: {stations.Count} attivi, ne aggiorno {due.Count}…");
             int failures = 0, done = 0;

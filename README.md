@@ -131,7 +131,7 @@ Cose che funzionano ma non convincono del tutto, messe da parte per dopo.
 - **Metodo** (`RainStations.cs`): la pioggia di ogni giorno in un comune è la media delle 5 stazioni più vicine al suo centro (entro 25 km), pesata con 1/(distanza² + 4). Serve almeno una stazione entro 12 km, altrimenti resta Open-Meteo. Anche le medie storiche di pioggia (2017–2024) vengono dalle stazioni.
 - **Strumenti guasti:** ogni stazione è confrontata con le 6 più vicine e con il suo rapporto abituale con loro; i giorni e i mesi incompatibili si scartano.
 - **Etichette:** la scheda scrive "pioggia misurata" solo se le stazioni coprono almeno l'80% dei giorni del periodo, "in parte misurata" sotto, altrimenti "stima da modelli meteo".
-- **Scaricamento:** una richiesta al secondo. La prima volta tutte le stazioni (circa 13 minuti), poi 130 a notte. Al massimo 25 minuti per avvio. Se il servizio non risponde si usa la cache, e in mancanza Open-Meteo.
+- **Scaricamento:** una richiesta al secondo. Tutte le stazioni una volta al giorno (15–30 minuti), al massimo 45 minuti per avvio. Se il servizio non risponde si usa la cache, e in mancanza Open-Meteo.
 
 Prova su 386 stazioni, aprile 2025 – novembre 2026: ognuna stimata senza usare i suoi dati.
 
