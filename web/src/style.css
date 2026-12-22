@@ -286,8 +286,22 @@ body.placing-reserved .place-hint { background: var(--ko); }
 .zone-btn b { background: var(--b); border-radius: 8px; padding: 2px 8px; min-width: 2.2em; text-align: center; }
 a.btn { text-decoration: none; display: inline-block; }
 
-.sheet-section { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 18px; }
 .zone-btn.current { border-color: var(--ink, #1f3d2b); border-width: 2px; font-weight: 600; }
 
 .micro-pin { font-size: 28px; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); cursor: default; }
 .micro-swatch { display: inline-block; width: .9em; height: .9em; border-radius: 3px; background: #14783c; vertical-align: -1px; }
+
+/* --- sezioni a tendina della scheda --- */
+.sec { padding: 0; margin: 8px 0 0; }
+.sec summary { min-height: 46px; padding: 8px 12px; list-style: none; -webkit-user-select: none; user-select: none; }
+.sec summary::-webkit-details-marker { display: none; }
+.sec summary h3 { margin: 0; }
+.sec summary small { margin-left: auto; font-size: 0.78rem; text-align: right; }
+.sec summary::after { content: ''; flex: none; width: 8px; height: 8px; margin: -4px 3px 0 4px; border: solid var(--truffle); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s; }
+.sec summary h3:last-child { margin-right: auto; }
+.sec[open] summary::after { transform: rotate(225deg); margin-top: 4px; }
+.sec[open] summary { border-bottom: 1px solid var(--line); }
+.sec summary:focus-visible { outline: 2px solid var(--forest); outline-offset: -2px; border-radius: 10px; }
+.sec-body { padding: 10px 12px 12px; }
+.sec-body > :first-child { margin-top: 0; }
+@media (prefers-reduced-motion: reduce) { .sec summary::after { transition: none; } }

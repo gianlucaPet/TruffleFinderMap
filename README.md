@@ -76,24 +76,44 @@ Il primo `run` è lento (circa 30–60 minuti): scarica 20 mesi di storico e la 
 
 Per attivarlo: crea un repository GitHub, fai push, e in *Settings → Pages* scegli *Source: GitHub Actions*.
 
-## Da fare (fase 2)
+## Fase 2: micro-step, dal più semplice al più difficile
 
-- CLC 2018 uniforme per le tre regioni quando il servizio ISPRA (`sdi.isprambiente.it/geoserver/lc1/wfs`) torna online, per sostituire la carta delle Marche del 2007.
-- **Stazioni meteo regionali vere**: SIR Toscana, Servizio Idrografico Umbria (open data), SIRMIP/AMAP Marche, con un'interfaccia comune e Open-Meteo come riserva.
-- Carte tartufigene regionali al posto della lista `known_areas.json`.
-- Meteo a circa 9 km (ERA5-Land): costa circa 5 volte le chiamate Open-Meteo, quindi il primo scaricamento va distribuito su più giorni.
-- **Periodo dentro il mese** (inizio 1–10, metà 11–20, fine 21–ultimo giorno), con tre pulsanti sotto il cursore del mese:
-  - curva stagionale per specie in `species.json`, applicata come fattore al punteggio con una riduzione massima di circa il 30% e una riga nel "Perché". Dove non ci sono fonti sul picco, nessuna riduzione;
-  - bianco: inizio ottobre debole, picco di solito a novembre ([guida Toscana](https://tvoi-concierge.com/it/guides/truffle-season-tuscany/), [Carlino 2023](https://www.ilrestodelcarlino.it/pesaro/cronaca/tartufo-bianco-pregiato-prezzo-2a7c3abf)). Il calo a fine dicembre è incerto: in Umbria è stata segnalata una raccolta più proficua dalla seconda metà di dicembre ([Regione Umbria, gennaio 2023](https://consiglio.regione.umbria.it/node/74402/printable/pdf));
-  - scorzone: prima produzione a maggio–giugno, la più abbondante e migliore da luglio a settembre ([Regione Marche 2024](https://www.regione.marche.it/Portals/0/Agricoltura/Tartuficoltura/Schede%20sul%20tartufo%20delle%20Marche%20rev2024.pdf)). In Ungheria il picco è metà giugno–metà agosto ([Büntgen 2017](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0170375)). Quindi giugno un po' ridotto, luglio e agosto pieni;
-  - bianchetto: matura da dicembre ad aprile, periodo migliore febbraio–marzo ([Regione Marche 2024](https://www.regione.marche.it/Portals/0/Agricoltura/Tartuficoltura/Schede%20sul%20tartufo%20delle%20Marche%20rev2024.pdf)). Quindi gennaio e aprile ridotti. È un giudizio di qualità, non di quantità;
-  - nero pregiato: matura da inizio dicembre a inizio marzo ([Regione Marche 2024](https://www.regione.marche.it/Portals/0/Agricoltura/Tartuficoltura/Schede%20sul%20tartufo%20delle%20Marche%20rev2024.pdf)). Riduzione solo prima e dopo (seconda metà di novembre, metà marzo): nessun picco affidabile all'interno;
-  - nero liscio: fruttifica da settembre a dicembre ([Regione Marche 2024](https://www.regione.marche.it/Portals/0/Agricoltura/Tartuficoltura/Schede%20sul%20tartufo%20delle%20Marche%20rev2024.pdf)) e matura circa 20 giorni prima del bianco ([Antropocene](https://antropocene.it/en/2019/06/15/tuber-macrosporum/)). Indizio debole: al massimo la curva del bianco anticipata di due fasce;
-  - uncinato: produzione migliore da ottobre a dicembre, cioè tutta la stagione ([Regione Marche 2024](https://www.regione.marche.it/Portals/0/Agricoltura/Tartuficoltura/Schede%20sul%20tartufo%20delle%20Marche%20rev2024.pdf)). Una sola fonte indica novembre–dicembre ([GIFT 2026](https://www.greatitalianfoodtrade.it/funghi-e-tartufi/tartufo-estivo-italiano-scorzone/)). Nessuna riduzione;
-  - brumale: più frequente da gennaio a marzo, cioè tutta la stagione ([Agrituber](https://www.agrituber.it/tartufi/tartufo-invernale.php)). Nessuna riduzione;
-  - non abbiamo trovato conteggi per settimana o per mese in Italia, quindi niente valori per singolo giorno.
-- **Date legali di raccolta per regione** al posto di `seasonMonths` uguale per tutte: le fasce a raccolta chiusa risultano fuori stagione.
-  - Marche ([schede regionali 2024](https://www.regione.marche.it/Portals/0/Agricoltura/Tartuficoltura/Schede%20sul%20tartufo%20delle%20Marche%20rev2024.pdf)): bianco 1/10–15/1, bianchetto 15/1–15/4, nero pregiato 1/12–15/3 (dal 15/11 per i residenti nei comuni al confine con l'Abruzzo), brumale 1/1–15/3, scorzone 1/6–31/8 e 1/10–31/12, uncinato e nero liscio 1/10–31/12;
-  - Toscana ([L.R. 36/2023, da un'associazione di tartufai](https://tartufaisenesi.it/calendario-e-orari-per-la-raccolta-dei-tartufi-in-toscana/)): bianco 1/10–15/1, bianchetto e brumale 15/1–15/4, nero pregiato 15/11–15/3, scorzone 1/6–31/8 e 1/10–30/11, uncinato 1/10–15/1, nero liscio 1/10–31/12. Da verificare sul testo ufficiale;
-  - Umbria: bianco dall'ultima domenica di settembre al 31/12 ([date 2026](https://www.andareatartufi.it/2026/08/24/tartufo-bianco-2026-le-date-di-apertura-regione-per-regione/)). Le altre specie sono da prendere dal regolamento regionale;
-  - differenze con l'app di oggi: bianco chiuso a gennaio (in Toscana e Marche è aperto fino al 15), nero liscio aperto a settembre e scorzone a maggio (in Toscana e Marche sono chiusi), bianchetto aperto fino a fine aprile (in Toscana e Marche chiude il 15).
+Un passo alla volta: si sviluppa, si prova, poi si passa al successivo.
+
+**Solo interfaccia**
+
+- [x] **1. Scheda della zona a tendine**: sezioni apribili con la freccia (Dove andare, Zona, Meteo, Comune, Altre specie). Le sezioni aperte vengono ricordate.
+- [ ] **2. Scheda del comune a tendine**: stesse sezioni e stesso stile.
+
+**Calendario e periodi** (dettagli e fonti sotto)
+
+- [ ] **3. Date legali verificate**: controllare Toscana e Umbria sui testi ufficiali, metterle in `species.json` per regione e mostrarle nella pagina Info.
+- [ ] **4. Raccolta chiusa per regione**: comuni e zone risultano fuori stagione nei mesi in cui la loro regione è chiusa. Corregge gli errori del calendario di oggi.
+- [ ] **5. Inizio, metà e fine mese**: tre pulsanti sotto il cursore del mese (1–10, 11–20, 21–ultimo giorno). Le fasce a raccolta chiusa risultano fuori stagione.
+- [ ] **6. Curva stagionale per specie**: fattore sul punteggio, riduzione massima di circa il 30%, con una riga nel "Perché". Nessuna riduzione dove non ci sono fonti sul picco.
+
+**Dati nuovi**
+
+- [ ] **7. Carte tartufigene regionali** al posto della lista `known_areas.json`.
+- [ ] **8. Bosco delle Marche più recente**: CLC 2018 uniforme per le tre regioni, al posto della carta del 2007. Bloccato finché il servizio ISPRA (`sdi.isprambiente.it/geoserver/lc1/wfs`) non torna online.
+- [ ] **9. Meteo a circa 9 km** (ERA5-Land): costa circa 5 volte le chiamate Open-Meteo, quindi il primo scaricamento va distribuito su più giorni.
+- [ ] **10. Stazioni meteo vere, prima regione**: interfaccia comune, Open-Meteo come riserva e SIR Toscana.
+- [ ] **11. Stazioni meteo vere, Umbria e Marche**: Servizio Idrografico Umbria (open data) e SIRMIP/AMAP Marche.
+
+### Periodi migliori per specie (passo 6)
+
+- bianco: inizio ottobre debole, picco di solito a novembre ([guida Toscana](https://tvoi-concierge.com/it/guides/truffle-season-tuscany/), [Carlino 2023](https://www.ilrestodelcarlino.it/pesaro/cronaca/tartufo-bianco-pregiato-prezzo-2a7c3abf)). Il calo a fine dicembre è incerto: in Umbria è stata segnalata una raccolta più proficua dalla seconda metà di dicembre ([Regione Umbria, gennaio 2023](https://consiglio.regione.umbria.it/node/74402/printable/pdf));
+- scorzone: prima produzione a maggio–giugno, la più abbondante e migliore da luglio a settembre ([Regione Marche 2024](https://www.regione.marche.it/Portals/0/Agricoltura/Tartuficoltura/Schede%20sul%20tartufo%20delle%20Marche%20rev2024.pdf)). In Ungheria il picco è metà giugno–metà agosto ([Büntgen 2017](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0170375)). Quindi giugno un po' ridotto, luglio e agosto pieni;
+- bianchetto: matura da dicembre ad aprile, periodo migliore febbraio–marzo ([Regione Marche 2024](https://www.regione.marche.it/Portals/0/Agricoltura/Tartuficoltura/Schede%20sul%20tartufo%20delle%20Marche%20rev2024.pdf)). Quindi gennaio e aprile ridotti. È un giudizio di qualità, non di quantità;
+- nero pregiato: matura da inizio dicembre a inizio marzo ([Regione Marche 2024](https://www.regione.marche.it/Portals/0/Agricoltura/Tartuficoltura/Schede%20sul%20tartufo%20delle%20Marche%20rev2024.pdf)). Riduzione solo prima e dopo (seconda metà di novembre, metà marzo): nessun picco affidabile all'interno;
+- nero liscio: fruttifica da settembre a dicembre ([Regione Marche 2024](https://www.regione.marche.it/Portals/0/Agricoltura/Tartuficoltura/Schede%20sul%20tartufo%20delle%20Marche%20rev2024.pdf)) e matura circa 20 giorni prima del bianco ([Antropocene](https://antropocene.it/en/2019/06/15/tuber-macrosporum/)). Indizio debole: al massimo la curva del bianco anticipata di due fasce;
+- uncinato: produzione migliore da ottobre a dicembre, cioè tutta la stagione ([Regione Marche 2024](https://www.regione.marche.it/Portals/0/Agricoltura/Tartuficoltura/Schede%20sul%20tartufo%20delle%20Marche%20rev2024.pdf)). Una sola fonte indica novembre–dicembre ([GIFT 2026](https://www.greatitalianfoodtrade.it/funghi-e-tartufi/tartufo-estivo-italiano-scorzone/)). Nessuna riduzione;
+- brumale: più frequente da gennaio a marzo, cioè tutta la stagione ([Agrituber](https://www.agrituber.it/tartufi/tartufo-invernale.php)). Nessuna riduzione;
+- non abbiamo trovato conteggi per settimana o per mese in Italia, quindi niente valori per singolo giorno.
+
+### Date legali di raccolta (passi 3 e 4)
+
+- Marche ([schede regionali 2024](https://www.regione.marche.it/Portals/0/Agricoltura/Tartuficoltura/Schede%20sul%20tartufo%20delle%20Marche%20rev2024.pdf)): bianco 1/10–15/1, bianchetto 15/1–15/4, nero pregiato 1/12–15/3 (dal 15/11 per i residenti nei comuni al confine con l'Abruzzo), brumale 1/1–15/3, scorzone 1/6–31/8 e 1/10–31/12, uncinato e nero liscio 1/10–31/12;
+- Toscana ([L.R. 36/2023, da un'associazione di tartufai](https://tartufaisenesi.it/calendario-e-orari-per-la-raccolta-dei-tartufi-in-toscana/)): bianco 1/10–15/1, bianchetto e brumale 15/1–15/4, nero pregiato 15/11–15/3, scorzone 1/6–31/8 e 1/10–30/11, uncinato 1/10–15/1, nero liscio 1/10–31/12. Da verificare sul testo ufficiale;
+- Umbria: bianco dall'ultima domenica di settembre al 31/12 ([date 2026](https://www.andareatartufi.it/2026/08/24/tartufo-bianco-2026-le-date-di-apertura-regione-per-regione/)). Le altre specie sono da prendere dal regolamento regionale;
+- differenze con l'app di oggi: bianco chiuso a gennaio (in Toscana e Marche è aperto fino al 15), nero liscio aperto a settembre e scorzone a maggio (in Toscana e Marche sono chiusi), bianchetto aperto fino a fine aprile (in Toscana e Marche chiude il 15).
