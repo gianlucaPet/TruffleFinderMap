@@ -90,6 +90,72 @@ public class ScoringEngineTests
         }
     }
 
+    /// <summary>Data di un estremo legale nell'anno: MM-GG oppure "last-sun-MM" (ultima domenica del mese).</summary>
+    private static DateOnly LegalDate(string d, int year)
+    {
+        if (!d.StartsWith("last-sun-")) return DateOnly.ParseExact($"{year}-{d}", "yyyy-MM-dd");
+        int month = int.Parse(d[9..]);
+        var last = new DateOnly(year, month, DateTime.DaysInMonth(year, month));
+        return last.AddDays(-(int)last.DayOfWeek);
+    }
+
+    private static bool IsOpen(LegalPeriod p, DateOnly day)
+    {
+        var (from, to) = (LegalDate(p.From, day.Year), LegalDate(p.To, day.Year));
+        return from <= to ? day >= from && day <= to : day >= from || day <= to;
+    }
+
+    [Fact]
+    public void MesiDiStagione_CoincidonoConIMesiApertiInAlmenoUnaRegione()
+    {
+        foreach (var s in AllSpecies)
+        {
+            var periods = s.Legal!.Values.SelectMany(x => x).ToList();
+            for (int year = 2024; year <= 2031; year++)
+            {
+                var open = new SortedSet<int>();
+                for (var d = new DateOnly(year, 1, 1); d.Year == year; d = d.AddDays(1))
+                    if (periods.Any(p => IsOpen(p, d))) open.Add(d.Month);
+                Assert.True(open.SequenceEqual(s.SeasonMonths.Order()),
+                    $"{s.Id} {year}: aperti {string.Join(",", open)}, seasonMonths {string.Join(",", s.SeasonMonths)}");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("aestivum", 5, 3, 5)]      // piogge primaverili mar–mag
+    [InlineData("melanosporum", 11, 7, 8)] // temporali estivi lug–ago
+    [InlineData("magnatum", 9, 6, 8)]      // piogge estive giu–ago
+    public void MesePrimaDellInizioStagione_UsaLePioggeDellaStagioneCheInizia(string id, int month, int dryFrom, int dryTo)
+    {
+        // Stesso meteo piovoso nei due anni, tranne la finestra decisiva: secca solo in dryYear.
+        double Weather(int? dryYear)
+        {
+            var w = Series(new DateOnly(2024, 1, 1), new DateOnly(2026, 12, 31), _ => 150);
+            if (dryYear is { } y)
+                for (var d = new DateOnly(y, dryFrom, 1); d < new DateOnly(y, dryTo, 1).AddMonths(1); d = d.AddDays(1))
+                    w.SetDay(d, new DailyWeather(0, 18, 2, DataSource.Observed));
+            return ScoringEngine.Score(Comune(400, id), Sp(id), w, 2026, month).Weather;
+        }
+
+        double wet = Weather(null), dryBefore = Weather(2025), dryNow = Weather(2026);
+        Assert.True(dryNow < wet * 0.5, $"{id}: stagione che inizia secca {dryNow}, piovosa {wet}");
+        Assert.Equal(wet, dryBefore, 3);
+    }
+
+    [Fact]
+    public void AncoraDiStagione_NegliAltriMesi_RestaQuellaDiPrima()
+    {
+        foreach (var s in AllSpecies)
+            for (int year = 2024; year <= 2027; year++)
+                for (int month = 1; month <= 12; month++)
+                {
+                    if ((month - s.SeasonStart + 12) % 12 >= 10) continue;
+                    var before = new DateOnly(month >= s.SeasonStart ? year : year - 1, s.SeasonStart, 1);
+                    Assert.True(before == ScoringEngine.SeasonAnchor(s, year, month), $"{s.Id} {month}/{year}");
+                }
+    }
+
     [Fact]
     public void FuoriStagione_Zero()
     {

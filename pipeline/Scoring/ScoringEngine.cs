@@ -127,6 +127,17 @@ public static class ScoringEngine
         return alt * CoverFactor(lc, s) * (0.4 + 0.6 * soil) * Topo(g, s) * KnownFactor(known ?? (c.IsKnownFor(s.Id) ? 1 : 0));
     }
 
+    /// <summary>
+    /// Inizio della stagione a cui appartiene il mese. In alcune regioni la raccolta apre poco prima di SeasonStart
+    /// (es. scorzone a fine maggio): quei mesi (fino a 2 prima) contano per la stagione che sta per iniziare,
+    /// altrimenti userebbero le piogge dell'anno precedente.
+    /// </summary>
+    public static DateOnly SeasonAnchor(Species s, int year, int month)
+    {
+        int offset = (month - s.SeasonStart + 12) % 12;
+        return new DateOnly(year, month, 1).AddMonths(offset >= 10 ? 12 - offset : -offset);
+    }
+
     public static ScoreResult Score(Comune c, Species s, WeatherSeries w, int year, int month)
     {
         var habitat = Habitat(c, s);
@@ -135,8 +146,7 @@ public static class ScoringEngine
             return new ScoreResult(0, habitat.Score, 0, Reliability.High, false, []);
 
         var target = new DateOnly(year, month, 1);
-        int seasonYear = month >= s.SeasonStart ? year : year - 1;
-        var seasonAnchor = new DateOnly(seasonYear, s.SeasonStart, 1);
+        var seasonAnchor = SeasonAnchor(s, year, month);
 
         var results = new List<WindowResult>();
         double logSum = 0, weightSum = 0;

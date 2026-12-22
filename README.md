@@ -65,6 +65,7 @@ dotnet run --project pipeline -- run --wait     # meteo + punteggi → web/publi
 cd web
 npm install
 npm run dev        # http://localhost:5173 (anche dal telefono sulla stessa rete: vedi "Network:")
+npm test           # test delle date di raccolta per regione
 npm run build      # versione da pubblicare in web/dist
 ```
 
@@ -88,8 +89,8 @@ Un passo alla volta: si sviluppa, si prova, poi si passa al successivo.
 **Calendario e periodi** (dettagli e fonti sotto)
 
 - [x] **3. Date legali verificate**: prese dai testi di legge delle tre regioni, in `species.json` (`legal`), e mostrate nella pagina Info.
-- [ ] **4. Raccolta chiusa per regione**: comuni e zone risultano fuori stagione nei mesi in cui la loro regione è chiusa. Corregge gli errori del calendario di oggi.
-- [ ] **5. Inizio, metà e fine mese**: tre pulsanti sotto il cursore del mese (1–10, 11–20, 21–ultimo giorno). Le fasce a raccolta chiusa risultano fuori stagione.
+- [x] **4. Raccolta chiusa per regione**: dove la raccolta è chiusa, comuni e zone non sono colorati e non entrano in classifica; la scheda dice quando riapre.
+- [x] **5. Inizio, metà e fine mese**: tre pulsanti sotto il cursore del mese (1–10, 11–20, 21–ultimo giorno). Una fascia aperta solo in parte resta in stagione, con la data ("fino al 15 gennaio"). Il punteggio è lo stesso nelle tre fasce: cambia al passo 6.
 - [ ] **6. Curva stagionale per specie**: fattore sul punteggio, riduzione massima di circa il 30%, con una riga nel "Perché". Nessuna riduzione dove non ci sono fonti sul picco.
 
 **Dati nuovi**
@@ -129,12 +130,9 @@ Verificate sui testi di legge il 22/12/2026. I dati sono in `species.json`, camp
 - Umbria: [L.R. 12/2015](https://leggi.alumbria.it/mostra_atto.php?id=81446&v=FI%2CTE%2CIS%2CVE%2CSA&m=5), art. 110 (versione vigente dal 14/11/2024). La Giunta può variare le date in base al clima.
 - Marche: [allegato A della L.R. 5/2013](https://www.consiglio.marche.it/banche_dati_e_documentazione/iter_degli_atti/pdl/pdf/d_leg274_11.pdf), sostituito dalla legge approvata il 6/8/2024 (L.R. 17/2024).
 
-Differenze con i mesi usati oggi per il punteggio, da correggere al passo 4:
+Come le usa l'app:
 
-- bianco: a gennaio l'app lo dà chiuso, ma in Toscana e Marche è aperto fino al 15;
-- nero liscio: a settembre l'app lo dà aperto, ma è chiuso in tutte e tre le regioni;
-- scorzone: a maggio l'app lo dà aperto, ma è chiuso in Toscana e Marche, e in Umbria apre solo l'ultima domenica;
-- uncinato: a gennaio l'app lo dà chiuso, ma è aperto in Toscana fino al 15 e in Umbria fino al 31;
-- brumale: in Toscana apre il 15 gennaio e ad aprile è ancora aperto fino al 15;
-- nero pregiato: in Toscana apre già il 15 novembre;
-- bianchetto: apre il 15 gennaio e chiude il 15 aprile, mentre l'app usa i mesi interi.
+- `seasonMonths` in `species.json` contiene i mesi in cui almeno una regione è aperta: per quelli la pipeline calcola il punteggio. Un test controlla che coincida con `legal`.
+- La chiusura regione per regione la applica la webapp (`web/src/season.ts`), per fascia del mese.
+- I mesi subito prima di `seasonStart` (es. scorzone a maggio) usano le piogge della stagione che sta per iniziare, non quelle dell'anno prima.
+- Nero pregiato nelle Marche: la deroga dal 15 novembre nei comuni al confine con l'Abruzzo è scritta nella pagina Info, ma sulla mappa quei comuni restano chiusi fino al 1° dicembre, perché manca un elenco ufficiale.

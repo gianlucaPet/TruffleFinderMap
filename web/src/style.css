@@ -72,6 +72,12 @@ h1, h2, h3 { margin: 0; }
 
 .month-row { display: flex; align-items: center; gap: 8px; }
 .month-mid { flex: 1; min-width: 0; }
+.parts { display: flex; gap: 3px; padding: 3px; margin-top: 8px; background: rgb(255 255 255 / 0.12); border-radius: 10px; }
+.parts button { flex: 1; min-height: 32px; border: 0; border-radius: 8px; background: none; color: #fff; font-size: 0.84rem; }
+.parts button small { opacity: 0.75; font-size: 0.74rem; }
+.parts button.on { background: #fff; color: var(--forest); font-weight: 600; }
+.season-note { font-size: 0.82rem; font-weight: 600; color: var(--truffle); }
+.closed-note { background: #f6e3dd; color: #7a2e1f; border-radius: 10px; padding: 10px 12px; font-size: 0.86rem; margin: 10px 0 0; }
 .month-label { font-weight: 600; text-align: center; font-size: 1rem; text-transform: capitalize; }
 .month-label small { font-weight: 500; font-size: 0.72rem; background: #e2c07f; color: var(--forest); padding: 1px 6px; border-radius: 6px; text-transform: none; }
 .month-label small.est { background: #f0d9d0; color: #7a2e1f; }

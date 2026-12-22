@@ -19,6 +19,7 @@
         </button>
       </div>
       <div id="species-chips" class="chips" role="toolbar" aria-label="Specie"></div>
+      <div class="when">
       <div class="month-row">
         <button id="month-prev" class="icon-btn" aria-label="Mese precedente">‹</button>
         <div class="month-mid">
@@ -27,6 +28,12 @@
         </div>
         <button id="month-next" class="icon-btn" aria-label="Mese successivo">›</button>
         <button id="month-today" class="text-btn">Oggi</button>
+      </div>
+      <div id="parts" class="parts" role="group" aria-label="Periodo del mese">
+        <button data-part="0">Inizio <small>1–10</small></button>
+        <button data-part="1">Metà <small>11–20</small></button>
+        <button data-part="2">Fine <small>21–31</small></button>
+      </div>
       </div>
       <div id="filters" class="filters">
         <label class="wide">Colora la mappa per
@@ -103,8 +110,8 @@
 
       <section id="panel-info" class="panel page" hidden>
         <div id="legal"></div>
-        <h2>Mesi usati per il punteggio</h2>
-        <p class="muted small">Mesi interi, uguali per le tre regioni: servono a calcolare il punteggio e possono non coincidere con le date di raccolta.</p>
+        <h2>L'anno a colpo d'occhio</h2>
+        <p class="muted small">Mesi in cui la raccolta è aperta in almeno una regione, anche solo in parte. Mappa, classifica e schede seguono le date della singola regione: dove è chiusa, comuni e zone non sono colorati.</p>
         <div id="calendar"></div>
         <h2>Le specie</h2>
         <div id="species-info"></div>
