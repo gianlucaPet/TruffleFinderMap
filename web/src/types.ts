@@ -57,7 +57,7 @@ export interface ScoresFile {
   key: { label: string; opt: number | null; labels?: (string | null)[]; opts?: (number | null)[]; periods: (string | null)[]; rain: Record<string, number[]> };
 }
 
-export interface WindowDetail { l: string; p: string; sc: number; t: string; src: Source }
+export interface WindowDetail { l: string; p: string; sc: number; t: string; src: Source; /** Quota di giorni con pioggia misurata. */ ms?: number }
 export type Source = 'oss' | 'prev' | 'stag' | 'clim';
 export type Reliability = 'high' | 'medium' | 'low';
 
@@ -80,6 +80,8 @@ export interface ComuneDetail {
   elev: { min: number; mean: number; max: number };
   known: string[];
   cell: string;
+  /** Pluviometri usati per la pioggia passata: numero, distanza del più vicino (km), rete. Assente = pioggia stimata da modelli. */
+  rainStations?: { n: number; km: number; by: string } | null;
   landCover?: Record<string, number> | null;
   landCoverSource?: string | null;
   soil?: Record<string, number> | null;
@@ -89,6 +91,8 @@ export interface ComuneDetail {
     rain: number[];
     tmean: number[];
     src: Source[];
+    /** Quota di giorni con pioggia misurata, mese per mese (assente se il comune non ha pluviometri vicini). */
+    ms?: number[];
     normalRain: number[];
     normalT: number[];
   };

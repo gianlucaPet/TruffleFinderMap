@@ -1,9 +1,9 @@
 import type { ComuneDetail } from './types';
-import { monthLabel, SOURCE_LABEL } from './util';
+import { monthLabel, sourceLabel } from './util';
 
 /**
  * Grafico a barre della pioggia mensile con la media storica come tacca.
- * Barre piene = osservato; tratteggiate = previsione/stagionale; vuote = solo media storica.
+ * Barre piene = passato (misurato o ricostruito); tratteggiate = previsione/stagionale; vuote = solo media storica.
  */
 export function rainChart(d: ComuneDetail, highlight: string): string {
   const w = d.weather;
@@ -35,7 +35,7 @@ export function rainChart(d: ComuneDetail, highlight: string): string {
     const hgt = Math.max(0, padT + plotH - top);
     const r = Math.min(4, barW / 2, hgt);
     const sel = m === highlight ? ' sel' : '';
-    const tip = `${monthLabel(m)}: ${Math.round(v)} mm (media ${Math.round(normal)} mm) · ${SOURCE_LABEL[src]}`;
+    const tip = `${monthLabel(m)}: ${Math.round(v)} mm (media ${Math.round(normal)} mm) · ${sourceLabel(src, w.ms?.[i])}`;
     svg += `<g class="bar${sel}" data-tip="${tip}" tabindex="0">
       <rect x="${x - 1}" y="${padT}" width="${step}" height="${plotH}" fill="transparent"/>
       <path d="M${x},${padT + plotH} V${top + r} q0,-${r} ${r},-${r} h${barW - 2 * r} q${r},0 ${r},${r} V${padT + plotH} Z" fill="${fill}" ${stroke}/>
@@ -49,7 +49,7 @@ export function rainChart(d: ComuneDetail, highlight: string): string {
 
   return `<div class="chart-wrap">${svg}<div class="chart-tip" aria-live="polite"></div></div>
     <div class="legend-row">
-      <span><i class="sw" style="background:#8e5426"></i>Osservata</span>
+      <span><i class="sw" style="background:#8e5426"></i>Mesi passati</span>
       <span><i class="sw hatch"></i>Previsione</span>
       <span><i class="sw outline"></i>Media storica</span>
       <span><i class="sw tick"></i>Media del mese</span>

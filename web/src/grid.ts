@@ -4,9 +4,11 @@ export interface GridMeta {
   lon0: number; lat0: number; dlon: number; dlat: number; n: number;
   i: Int16Array; j: Int16Array; c: Uint16Array; w: Uint16Array; loc: Uint16Array;
   comuni: string[]; names: string[];
+  /** Versione delle combinazioni meteo: gli indici w valgono solo con un GridSpecies della stessa versione. */
+  v?: string;
 }
 
-export interface GridSpecies { h: Uint8Array; weather: Record<string, number[]>; wcells: string[] }
+export interface GridSpecies { h: Uint8Array; weather: Record<string, number[]>; wcells: string[]; v?: string }
 
 export interface CellDetail { k: number; e: number[]; sl: number; su: number; no: number; fl: number; wa: number; im?: number; ea?: number; we?: number; lc: Record<string, number> | null; so: Record<string, number> | null }
 
@@ -17,8 +19,11 @@ function bytes(b64: string): Uint8Array {
   return a;
 }
 
-export async function loadGrid(): Promise<GridMeta> {
-  const r = await getJson<{ lon0: number; lat0: number; dlon: number; dlat: number; n: number; i: string; j: string; c: string; w: string; loc: string; comuni: string[]; names: string[] }>('data/grid/cells.json');
+/** version: chiede proprio quella versione, saltando la copia in cache (indirizzo diverso). */
+const q = (version?: string) => (version ? `?v=${version}` : '');
+
+export async function loadGrid(version?: string): Promise<GridMeta> {
+  const r = await getJson<{ lon0: number; lat0: number; dlon: number; dlat: number; n: number; i: string; j: string; c: string; w: string; loc: string; comuni: string[]; names: string[]; v?: string }>(`data/grid/cells.json${q(version)}`);
   return {
     ...r,
     i: new Int16Array(bytes(r.i).buffer), j: new Int16Array(bytes(r.j).buffer),
@@ -26,9 +31,9 @@ export async function loadGrid(): Promise<GridMeta> {
   };
 }
 
-export async function loadGridSpecies(id: string): Promise<GridSpecies> {
-  const r = await getJson<{ h: string; weather: Record<string, number[]>; wcells: string[] }>(`data/grid/${id}.json`);
-  return { h: bytes(r.h), weather: r.weather, wcells: r.wcells };
+export async function loadGridSpecies(id: string, version?: string): Promise<GridSpecies> {
+  const r = await getJson<{ h: string; weather: Record<string, number[]>; wcells: string[]; v?: string }>(`data/grid/${id}.json${q(version)}`);
+  return { h: bytes(r.h), weather: r.weather, wcells: r.wcells, v: r.v };
 }
 
 /** Rettangolo della cella k (lon/lat). */

@@ -10,7 +10,8 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
     public void Write(
         List<Comune> comuni,
         List<Species> species,
-        Dictionary<string, WeatherSeries> weatherByCell,
+        WeatherSet weather,
+        IEnumerable<string> weatherCredits,
         DateOnly today,
         DateOnly chartStart,
         int monthsBack,
@@ -20,18 +21,18 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
         var current = new DateOnly(today.Year, today.Month, 1);
         var months = Enumerable.Range(-monthsBack, monthsBack + monthsAhead + 1).Select(i => current.AddMonths(i)).ToList();
         var monthKeys = months.Select(m => m.ToString("yyyy-MM")).ToList();
-        var cellOf = comuni.ToDictionary(c => c.Id, c => WeatherStore.CellKey(c.Lat, c.Lon, WeatherStore.FineStep));
+        var cellOf = weather.KeyOf;
         var gridFile = Path.Combine(paths.StaticDir, "grid.json");
         var grid = File.Exists(gridFile) ? Json.Read<GridFile>(gridFile) : null;
 
         // Meteo corretto per la quota: temperatura spostata di -0,65 °C ogni 100 m sopra il punto meteo (fasce da 100 m).
         var shifted = new Dictionary<(string Key, int Band), WeatherSeries>();
         int BandOf(string key, double elev) =>
-            grid?.WeatherElev?.TryGetValue(key, out var refElev) == true ? (int)Math.Round((elev - refElev) / 100) : 0;
+            grid?.WeatherElev?.TryGetValue(WeatherStore.CellOf(key), out var refElev) == true ? (int)Math.Round((elev - refElev) / 100) : 0;
         WeatherSeries SeriesAt(string key, int band)
         {
             if (!shifted.TryGetValue((key, band), out var ws))
-                shifted[(key, band)] = ws = weatherByCell[key].Shifted(band * 100 * WeatherSeries.LapseRate);
+                shifted[(key, band)] = ws = weather.Series[key].Shifted(band * 100 * WeatherSeries.LapseRate);
             return ws;
         }
         WeatherSeries ComuneSeries(Comune c) =>
@@ -91,6 +92,7 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
                                 sc = wr.Score,
                                 t = wr.Text,
                                 src = SourceCode(wr.Source),
+                                ms = wr.RainMeasured > 0 ? wr.RainMeasured : (double?)null,
                             }),
                         }),
                 };
@@ -134,7 +136,8 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
                 lon = c.Lon,
                 elev = new { min = elev.Min(), mean = Math.Round(elev.Average()), max = elev.Max() },
                 known = c.KnownSpecies,
-                cell = cellOf[c.Id],
+                cell = WeatherStore.CellOf(cellOf[c.Id]),
+                rainStations = weather.Measured.TryGetValue(c.Id, out var mr) ? new { n = mr.Stations, km = mr.NearestKm, by = mr.Label } : null,
                 landCover = c.LandCover?.OrderByDescending(x => x.Value).ToDictionary(x => x.Key, x => Math.Round(x.Value, 3)),
                 landCoverSource = c.LandCoverSource,
                 soil = c.Soil?.OrderByDescending(x => x.Value).ToDictionary(x => x.Key, x => x.Value),
@@ -145,6 +148,7 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
                     rain = monthly.Select(x => x.Rain),
                     tmean = monthly.Select(x => x.TMean),
                     src = monthly.Select(x => SourceCode(x.Source)),
+                    ms = weather.Measured.ContainsKey(c.Id) ? monthly.Select(x => x.RainMeasured) : null,
                     normalRain = Enumerable.Range(1, 12).Select(m => w.Normal(m).Rain),
                     normalT = Enumerable.Range(1, 12).Select(m => w.Normal(m).TMean),
                 },
@@ -165,16 +169,17 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
             habitatEstimated = comuni.All(c => c.LandCover is null),
             soilEstimated = comuni.All(c => c.Soil is null),
             openMeteoUnits = Math.Round(unitsUsed),
-            sources = new[]
-            {
+            sources = (string[])
+            [
                 "Meteo: Open-Meteo (ERA5/ECMWF IFS, previsioni 16 gg, stagionale ECMWF SEAS5) – CC BY 4.0",
+                .. weatherCredits,
                 "Confini comunali: ISTAT via openpolis/geojson-italy",
                 "Quote: EU-DEM 25 m (Copernicus) via OpenTopoData",
                 "Uso del suolo: Regione Toscana (Uso e Copertura del Suolo 2019, Geoscopio), Regione Umbria (CORINE Land Cover 2018), Regione Marche (Carta Uso del Suolo 2007, con il tipo di bosco da CORINE Land Cover 2018, Agenzia europea dell'ambiente) – CC BY 4.0 / Copernicus",
                 "Terreno: Regione Toscana (DB Pedologico), Regione Umbria (Carta geologica), Regione Marche (Carta geologica 1:10.000) – CC BY 4.0",
                 "Zone tartufigene: Regione Toscana (L.R. 36/2023, allegato A), Regione Umbria (scheda dei prodotti tradizionali), IPLA – Regione Marche (carta del nero pregiato, 2000), più una lista di zone tradizionali compilata a mano",
                 "Mappa satellitare: Esri World Imagery",
-            },
+            ],
         });
         log($"Scritti i dati per {comuni.Count} comuni, {species.Count} specie, {months.Count} mesi in {paths.WebDataDir}");
     }
@@ -204,6 +209,8 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
         }
         var w = cells.Select(WeatherOf).ToArray();
         static string WName((string Key, int Band) x) => $"{x.Key}@{x.Band}";
+        // versione delle combinazioni: cells.json e i file delle specie vanno usati insieme solo se coincide
+        var version = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join('|', wKeys.Select(WName)))))[..12];
 
         // "zona nota" sfumata: quota di celle in comuni noti entro 2 celle (~2 km), così il confine comunale non fa un gradino
         var at = new Dictionary<(int, int), int>();
@@ -233,6 +240,7 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
             c = B64(cells.Select(g => (ushort)comuneIdx[g.C]).ToArray()),
             w = B64(w.Select(x => (ushort)x).ToArray()),
             loc = B64(cells.Select(g => (ushort)(g.Loc < 0 ? ushort.MaxValue : g.Loc)).ToArray()),
+            v = version,
             comuni = comuneIds,
             names = grid.Localities,
         });
@@ -242,9 +250,9 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
         {
             var known = KnownShare(s);
             var hab = cells.Select((g, k) => (byte)Math.Round(100 * ScoringEngine.CellHabitat(g, byId[g.C], s, known[k]))).ToArray();
-            var weather = wKeys.ToDictionary(WName, k => months
+            var weatherScores = wKeys.ToDictionary(WName, k => months
                 .Select(m => (int)Math.Round(100 * ScoringEngine.Score(any, s, seriesAt(k.Key, k.Band), m.Year, m.Month).Weather)).ToArray());
-            Json.Write(Path.Combine(dir, $"{s.Id}.json"), new { h = B64(hab), weather, wcells = wKeys.Select(WName) });
+            Json.Write(Path.Combine(dir, $"{s.Id}.json"), new { h = B64(hab), v = version, weather = weatherScores, wcells = wKeys.Select(WName) });
         }
 
         foreach (var grp in cells.Select((g, k) => (g, k)).GroupBy(x => x.g.C))

@@ -9,7 +9,8 @@ public sealed record WindowResult(
     string Text,
     DataSource Source,
     string Period,
-    double Rain);
+    double Rain,
+    double RainMeasured = 0);
 
 public sealed record HabitatResult(double Score, double Altitude, double Cover, bool Known, bool CoverEstimated, double Soil, bool SoilEstimated);
 
@@ -169,7 +170,7 @@ public static class ScoringEngine
             var agg = w.Aggregate(start, end);
             var (score, text) = ScoreWindow(win, agg);
 
-            results.Add(new WindowResult(win.Label, Math.Round(score, 3), text, agg.DominantSource, PeriodLabel(start, end), agg.Rain));
+            results.Add(new WindowResult(win.Label, Math.Round(score, 3), text, agg.DominantSource, PeriodLabel(start, end), agg.Rain, agg.RainMeasured));
             // Fattore limitante: la finestra più importante pesa per intero, le altre in proporzione.
             logSum += win.Weight / maxWeight * Math.Log(Math.Max(score, Floor));
             weightSum += win.Weight;

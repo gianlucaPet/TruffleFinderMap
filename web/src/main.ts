@@ -8,7 +8,7 @@ import { computeMicro, MICRO_WANTS } from './microhabitat';
 import { curveStep, PART_LABEL, partOf, partRange, seasonStatus, withCurve, type Part, type SeasonStatus } from './season';
 import { addFind, addReserved, deleteFind, deleteReserved, exportAll, findsGeoJson, importAll, loadFinds, loadReserved, parseReserved, reservedGeoJson } from './finds';
 import type { ComuneDetail, ComuneProps, LegalPeriod, Meta, Reserved, ScoresFile, Species, SpeciesFile } from './types';
-import { BASE, CLC_LABEL, esc, getJson, legalDate, monthLabel, monthName, RELIABILITY, SCALE, scoreColor, scoreInk, scoreWord, SOIL_LABEL, SOURCE_LABEL } from './util';
+import { BASE, CLC_LABEL, esc, getJson, legalDate, monthLabel, monthName, RELIABILITY, SCALE, scoreColor, scoreInk, scoreWord, SOIL_LABEL, MEASURED, sourceLabel } from './util';
 
 interface State {
   species: string;
@@ -495,8 +495,20 @@ async function initGrid() {
 async function currentGridSpecies(): Promise<GridSpecies | null> {
   if (!grid) return null;
   const id = state.species;
-  if (!gridSpecies.has(id)) {
-    try { gridSpecies.set(id, await loadGridSpecies(id)); } catch { return null; }
+  if (gridSpecies.get(id)?.v !== grid.v || !gridSpecies.has(id)) {
+    gridSpecies.delete(id);
+    try {
+      let gs = await loadGridSpecies(id);
+      // Dopo un aggiornamento dei dati uno dei due file può arrivare dalla cache: insieme darebbero il meteo di un'altra zona.
+      if (gs.v !== grid.v && grid.v) gs = await loadGridSpecies(id, grid.v);
+      if (gs.v !== grid.v) {
+        const fresh = await loadGrid(gs.v);
+        if (fresh.v !== gs.v || fresh.n !== grid.n) return null;
+        grid = fresh;
+        gridSpecies.clear();
+      }
+      gridSpecies.set(id, gs);
+    } catch { return null; }
   }
   return gridSpecies.get(id)!;
 }
@@ -642,7 +654,7 @@ async function renderCellSheet(k: number) {
     </ul>
     <p class="muted small"><b>Habitat ${esc(sp.name.toLowerCase())}:</b> ${esc(sp.hosts)}. Suolo: ${esc(sp.soil)}.</p>
     <p class="muted small">Coordinate centro zona: ${lat.toFixed(5)}, ${lon.toFixed(5)}</p>`) : ''}
-    ${section('meteo', '🌧️', 'Meteo', inSeason ? `favorevole al ${w}%` : 'pioggia mensile', `${inSeason ? `<p class="muted small">Dati della cella meteo di circa 25 km.</p>
+    ${section('meteo', '🌧️', 'Meteo', inSeason ? `favorevole al ${w}%` : 'pioggia mensile', `${weatherOrigin(d)}${inSeason ? `
     ${Math.abs(dT) >= 0.6 ? `<p class="muted small">Le temperature qui sotto sono alla quota media del comune (${d.elev.mean} m); questa zona (${cd.e[1]} m) è circa ${Math.abs(dT).toFixed(1).replace('.', ',')} °C più ${dT < 0 ? 'fresca' : 'calda'}, e il punteggio meteo ne tiene conto.</p>` : ''}
     <ul class="why">${weatherRows(m)}</ul>` : ''}
     <h3>Pioggia mensile</h3>
@@ -913,7 +925,7 @@ async function renderSheet(id: string) {
       ${habitatRows(d, sp, h)}
     </ul>
     <p class="muted small"><b>Habitat ${esc(sp.name.toLowerCase())}:</b> ${esc(sp.hosts)}. Suolo: ${esc(sp.soil)}.</p>`) : ''}
-    ${section('meteo', '🌧️', 'Meteo', m ? `favorevole al ${Math.round(m.w * 100)}%` : 'pioggia mensile', `<p class="muted small">Dati della cella meteo di circa 25 km.</p>
+    ${section('meteo', '🌧️', 'Meteo', m ? `favorevole al ${Math.round(m.w * 100)}%` : 'pioggia mensile', `${weatherOrigin(d)}
     ${m ? `<ul class="why">${windows}</ul>` : ''}
     <h3>Pioggia mensile</h3>
     ${rainChart(d, mKey)}`)}
@@ -934,6 +946,16 @@ function knownText(known: boolean, s?: ComuneDetail['species'][string]): string 
 
 type MonthDetail = ComuneDetail['species'][string]['months'][string];
 
+/** Una riga che dice se la pioggia passata è misurata o stimata. */
+function weatherOrigin(d: ComuneDetail): string {
+  const r = d.rainStations;
+  // mesi passati in cui le stazioni vicine non avevano dati validi
+  const gaps = r && d.weather.ms ? d.weather.months.filter((m, i) => m < meta.today.slice(0, 7) && d.weather.ms![i] < MEASURED) : [];
+  return `<p class="muted small">${r
+    ? `Pioggia passata <b>misurata</b> ${r.n > 1 ? `dai ${r.n} pluviometri più vicini` : 'da un pluviometro'} (${r.n > 1 ? 'il primo ' : ''}a ${String(r.km).replace('.', ',')} km dal centro del comune), ${esc(r.by)}.${gaps.length ? ` In ${gaps.length === 1 ? 'un mese' : `${gaps.length} mesi`} mancano misure valide e la pioggia è in tutto o in parte stimata.` : ''} Temperature e previsioni: modelli meteo, celle di circa 25 km.`
+    : 'Pioggia e temperature <b>stimate</b> da modelli meteo, su celle di circa 25 km.'}</p>`;
+}
+
 /** Righe del Perché con le finestre meteo decisive del mese. */
 function weatherRows(m: MonthDetail | undefined): string {
   return m
@@ -941,7 +963,7 @@ function weatherRows(m: MonthDetail | undefined): string {
         const c = cls(w.sc, 0.6, 0.3);
         return `<li class="${c}"><span class="ico" aria-hidden="true">${ico(c)}</span>
           <div><b>${esc(w.l)}</b> <small>${esc(w.p)}</small><br>${esc(w.t)}
-          <small class="src src-${w.src}">${SOURCE_LABEL[w.src]}</small></div>
+          <small class="src src-${w.src}">${sourceLabel(w.src, /pioggia/.test(w.t) ? w.ms : 0)}</small></div>
           <span class="pct">${Math.round(w.sc * 100)}%</span></li>`;
       }).join('')
     : '';
@@ -1047,7 +1069,7 @@ function renderInfo() {
     ${s.look ? `<p><b>👃 Come riconoscerlo:</b> ${esc(s.look)}</p>` : ''}
     ${s.tips ? `<p><b>💡 Consigli:</b> ${esc(s.tips)}</p>` : ''}
     <p><b>Cosa guarda il punteggio:</b></p><ul>${s.windows.map(w => `<li>${esc(w.label)}${w.months ? ` <small class="muted">per la raccolta ${monthName(w.months[0])}–${monthName(w.months[w.months.length - 1])}</small>` : ''}</li>`).join('')}</ul></details>`).join('');
-  $('#sources').innerHTML = meta.sources.map(s => `<li>${esc(s)}</li>`).join('');
+  $('#sources').innerHTML = meta.sources.map(s => `<li>${esc(s).replace(/https:\/\/[^\s)]+/g, u => `<a href="${u}" target="_blank" rel="noopener">licenza</a>`)}</li>`).join('');
 }
 
 /** Avviso nella scheda se nel comune ci sono tartufaie tabellate segnate. */

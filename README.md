@@ -27,10 +27,12 @@ pipeline/ (.NET 10)  ── ogni notte ──►  web/public/data/*.json  ──
 
    Il risultato è `pipeline/Data/Static/grid.json`. Il punteggio di una cella è habitat della cella × meteo, con il fattore `topo` di `species.json` (es. bianco: vicino all'acqua; nero: versanti al sole). L'app mostra le celle da zoom 10 in su, nella classifica "Zone di 1 km" e come "zone migliori" nella scheda del comune.
 5. **Meteo** (`run`, ogni giorno) da [Open-Meteo](https://open-meteo.com/):
-   - dati osservati da aprile dell'anno scorso in poi (archivio ERA5/IFS), più gli ultimi 14 giorni;
+   - mesi passati da aprile dell'anno scorso in poi (archivio ERA5/IFS: una ricostruzione dei modelli, non misure), più gli ultimi 14 giorni;
    - previsione a 16 giorni;
    - previsione stagionale ECMWF SEAS5, circa 6 mesi, come anomalie mensili;
    - climatologia 2017–2024, scaricata una sola volta.
+
+   In Toscana e nei comuni vicini al confine la **pioggia passata** è quella misurata dai pluviometri (vedi passo 10).
 
    Il meteo è calcolato su celle da 0,25° (circa 25 km); la climatologia su celle da 0,5°, poi allineata al punto della cella fine con i mesi osservati (temperatura per intero, pioggia per metà): i due punti possono stare a quote molto diverse. Le temperature di ogni comune e di ogni zona da 1 km vengono poi riportate alla loro quota (−0,65 °C ogni 100 m, fasce da 100 m). Tutto resta in cache in `pipeline/.cache`.
 6. **Punteggio** (`pipeline/Scoring/ScoringEngine.cs`): `punteggio = habitat × meteo`, poi ridotto dall'app secondo il periodo (vedi sotto).
@@ -99,8 +101,8 @@ Un passo alla volta: si sviluppa, si prova, poi si passa al successivo.
 - [x] **7. Zone tartufigene da fonti ufficiali**: elenchi e carte regionali aggiunti alla lista a mano in `known_areas.json` (`official`), con la fonte nella scheda. Fuori elenco la riduzione scende dal 25% al 10%, perché le fonti sono parziali.
 - [x] **8. Tipo di bosco nelle Marche**: la carta del 2007 dice dove c'è bosco, CORINE Land Cover 2018 dice se è di latifoglie, conifere o misto. Prima il tipo era presunto uguale ovunque.
 - [ ] **9. Meteo a circa 9 km** (ERA5-Land): costa circa 5 volte le chiamate Open-Meteo, quindi il primo scaricamento va distribuito su più giorni.
-- [ ] **10. Stazioni meteo vere, prima regione**: interfaccia comune, Open-Meteo come riserva e SIR Toscana.
-- [ ] **11. Stazioni meteo vere, Umbria e Marche**: Servizio Idrografico Umbria (open data) e SIRMIP/AMAP Marche.
+- [x] **10. Pioggia misurata, Toscana**: 387 pluviometri del Servizio Idrologico regionale al posto della pioggia stimata; temperature e previsioni restano di Open-Meteo, che fa anche da riserva.
+- [ ] **11. Pioggia misurata, Umbria e Marche**: stessa interfaccia (`IRainStationSource`). Umbria: storico open data della Regione (CC BY) più Meteo-Hub per i giorni recenti. Marche: Meteo-Hub ogni giorno senza registrazione (ultimi 10 giorni circa); lo storico richiede una registrazione.
 
 ### Da migliorare
 
@@ -118,6 +120,25 @@ Cose che funzionano ma non convincono del tutto, messe da parte per dopo.
 | 8 | Nelle Marche la posizione dei boschi resta quella del 2007 | una carta regionale più recente, se esce |
 | 8 | Circa un terzo del bosco 2007 non è bosco in CORINE (boschi piccoli, arbusteti, zone miste): il tipo è stimato dal resto del comune | inventario forestale regionale |
 | 8 | Arbusteti, prati, vigneti e uliveti delle Marche hanno ancora una ripartizione tipica | stesso metodo del bosco |
+| 10 | Le temperature restano stimate dai modelli, anche in Toscana | il SIR pubblica anche minime e massime di circa 250 stazioni |
+| 10 | Un solo valore di pioggia per comune: nei comuni grandi (es. Grosseto) le zone lontane dal centro possono essere diverse | calcolarla per gruppi di zone |
+| 10 | Al confine toscano la pioggia passa da misurata a stimata e il punteggio può fare un gradino | si risolve con il passo 11 |
+| 10 | Le soglie di pioggia delle specie non sono state riviste con i dati misurati | confronto con i ritrovamenti |
+
+### Pioggia misurata (passo 10)
+
+- **Fonte:** [Stazioni meteo-idrologiche](https://www.sir.toscana.it/archivio/dati.php?D=json_stations), Settore Idrologico e Geologico Regionale (SIR) – Regione Toscana, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.it). Pioggia dalle 0 alle 24, aggiornata a ieri. La licenza chiede di citare la fonte, dire che i dati sono stati rielaborati e distribuire i risultati con la stessa licenza: vale per i file in `web/public/data` che ne derivano.
+- **Metodo** (`RainStations.cs`): la pioggia di ogni giorno in un comune è la media delle 5 stazioni più vicine al suo centro (entro 25 km), pesata con 1/(distanza² + 4). Serve almeno una stazione entro 12 km, altrimenti resta Open-Meteo. Anche le medie storiche di pioggia (2017–2024) vengono dalle stazioni.
+- **Strumenti guasti:** ogni stazione è confrontata con le 6 più vicine e con il suo rapporto abituale con loro; i giorni e i mesi incompatibili si scartano.
+- **Etichette:** la scheda scrive "pioggia misurata" solo se le stazioni coprono almeno l'80% dei giorni del periodo, "in parte misurata" sotto, altrimenti "stima da modelli meteo".
+- **Scaricamento:** una richiesta al secondo. La prima volta tutte le stazioni (circa 13 minuti), poi 130 a notte. Al massimo 25 minuti per avvio. Se il servizio non risponde si usa la cache, e in mancanza Open-Meteo.
+
+Prova su 386 stazioni, aprile 2025 – novembre 2026: ognuna stimata senza usare i suoi dati.
+
+| Scarto dalla pioggia misurata | Open-Meteo, 25 km | Stazioni vicine |
+|---|---|---|
+| Pioggia del mese | 36% | 16% |
+| Giorni di fila senza pioggia | 3,1 | 1,2 |
 
 ### Tipo di bosco nelle Marche (passo 8)
 

@@ -98,7 +98,8 @@ public enum DataSource
     Climatology = 3,
 }
 
-public sealed record DailyWeather(double Rain, double TMean, double TMin, DataSource Source);
+/// <summary>Meteo di un giorno; RainMeasured = pioggia di pluviometri vicini, non stimata.</summary>
+public sealed record DailyWeather(double Rain, double TMean, double TMin, DataSource Source, bool RainMeasured = false);
 
 /// <summary>Valori mensili "normali" (media di più anni) o stimati (normale + anomalia stagionale).</summary>
 public sealed record MonthlyWeather(double Rain, double TMean, double TMinAbs, int MaxDry);
@@ -123,7 +124,9 @@ public static class Json
     public static void Write<T>(string path, T value)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, JsonSerializer.Serialize(value, Compact));
+        // nome definitivo solo a scrittura finita: un'interruzione non lascia un file a metà
+        File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(value, Compact));
+        File.Move(path + ".tmp", path, overwrite: true);
     }
 }
 

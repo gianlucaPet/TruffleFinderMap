@@ -2,13 +2,14 @@ using TartufoMap.Pipeline.Model;
 
 namespace TartufoMap.Pipeline.Scoring;
 
-/// <summary>Aggregato meteo di una finestra temporale, con la quota di giorni per tipo di fonte.</summary>
+/// <summary>Aggregato meteo di una finestra temporale, con la quota di giorni per tipo di fonte e di giorni con pioggia misurata.</summary>
 public sealed record WindowAggregate(
     double Rain,
     double TMean,
     double TMinAbs,
     int MaxDry,
-    IReadOnlyDictionary<DataSource, double> SourceShare)
+    IReadOnlyDictionary<DataSource, double> SourceShare,
+    double RainMeasured = 0)
 {
     public DataSource DominantSource =>
         SourceShare.OrderByDescending(kv => kv.Value).First().Key;
@@ -66,7 +67,7 @@ public sealed class WeatherSeries
     public WindowAggregate Aggregate(DateOnly start, DateOnly end)
     {
         double rain = 0, tWeighted = 0, tDays = 0, tMinAbs = double.PositiveInfinity;
-        int maxDry = 0, streak = 0;
+        int maxDry = 0, streak = 0, measured = 0;
         var share = new Dictionary<DataSource, double>();
         int totalDays = end.DayNumber - start.DayNumber + 1;
 
@@ -85,6 +86,7 @@ public sealed class WeatherSeries
                 if (_daily.TryGetValue(d, out var day))
                 {
                     rain += day.Rain;
+                    if (day.RainMeasured) measured++;
                     tWeighted += day.TMean;
                     tDays++;
                     tMinAbs = Math.Min(tMinAbs, day.TMin);
@@ -122,15 +124,16 @@ public sealed class WeatherSeries
             tDays > 0 ? Math.Round(tWeighted / tDays, 1) : double.NaN,
             double.IsPositiveInfinity(tMinAbs) ? double.NaN : Math.Round(tMinAbs, 1),
             maxDry,
-            normalized);
+            normalized,
+            Math.Round((double)measured / totalDays, 2));
     }
 
     /// <summary>Pioggia e temperatura media di un mese intero (per i grafici).</summary>
-    public (double Rain, double TMean, DataSource Source) Month(int year, int month)
+    public (double Rain, double TMean, DataSource Source, double RainMeasured) Month(int year, int month)
     {
         var start = new DateOnly(year, month, 1);
         var agg = Aggregate(start, start.AddMonths(1).AddDays(-1));
-        return (agg.Rain, agg.TMean, agg.DominantSource);
+        return (agg.Rain, agg.TMean, agg.DominantSource, agg.RainMeasured);
     }
 
     private static void Add(Dictionary<DataSource, double> d, DataSource k, double v) =>

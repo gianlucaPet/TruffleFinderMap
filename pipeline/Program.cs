@@ -61,8 +61,15 @@ switch (command)
         var current = new DateOnly(today.Year, today.Month, 1);
         var obsStart = current.AddMonths(-(monthsBack + 8));
 
-        var weather = await new WeatherStore(client, paths, Log).BuildAsync(comuni, today, obsStart);
-        new OutputWriter(paths, Log).Write(comuni, species, weather, today, obsStart, monthsBack, monthsAhead, client.UnitsUsed);
+        // Client a parte: le risposte dei servizi regionali sono grandi e si scaricano compresse.
+        using var gzip = new HttpClient(new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.All }) { Timeout = TimeSpan.FromMinutes(1) };
+        gzip.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible)");
+        var stations = new RainStations([new SirToscanaSource(gzip)], paths, Log);
+
+        var weather = await new WeatherStore(client, paths, Log, stations).BuildAsync(comuni, today, obsStart);
+        string[] credits = stations.Count == 0 ? [] :
+            ["Pioggia misurata in Toscana: Settore Idrologico e Geologico Regionale (SIR) – Regione Toscana, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/deed.it). Dati rielaborati: media delle stazioni vicine a ogni comune. La pioggia e i punteggi che ne derivano sono distribuiti con la stessa licenza."];
+        new OutputWriter(paths, Log).Write(comuni, species, weather, credits, today, obsStart, monthsBack, monthsAhead, client.UnitsUsed);
         Log($"Fatto. Chiamate Open-Meteo pesate in questo avvio: {client.UnitsUsed:0}");
         break;
     }
