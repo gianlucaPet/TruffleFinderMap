@@ -330,12 +330,23 @@ public class ScoringEngineTests
         var w = new WeatherSeries(Normals);
         var day = new DateOnly(2026, 7, 10);
         w.SetDay(day, new DailyWeather(12, 24, 16, DataSource.Observed));
-        var su = w.Shifted(500 * WeatherSeries.LapseRate); // 500 m più in alto: -3,25 °C
-        Assert.Equal(20.75, su.Daily[day].TMean, 2);
-        Assert.Equal(12.75, su.Daily[day].TMin, 2);
+        var su = w.Shifted((500 * WeatherSeries.MeanLapse, 500 * WeatherSeries.MinLapse)); // 500 m più in alto
+        Assert.Equal(21.25, su.Daily[day].TMean, 2);
+        Assert.Equal(13.75, su.Daily[day].TMin, 2);
         Assert.Equal(12, su.Daily[day].Rain);
-        Assert.Equal(Math.Round(Normals[0].TMean - 3.25, 1), su.Normal(1).TMean, 1);
-        Assert.Same(w, w.Shifted(0));
+        Assert.Equal(Math.Round(Normals[0].TMean - 2.75, 1), su.Normal(1).TMean, 1);
+        Assert.Same(w, w.Shifted((0, 0)));
+    }
+
+    [Fact]
+    public void Gelate_SenzaGeloPunteggioPieno()
+    {
+        var win = new WeatherWindow("gelate", "target", 0, 0, null, null, null, new FrostReq(-5, -12), 1);
+        double At(double min) => ScoringEngine.ScoreWindow(win, new WindowAggregate(0, 5, min, 0, new Dictionary<DataSource, double>())).Score;
+        Assert.Equal(1, At(2));
+        Assert.Equal(1, At(-5));
+        Assert.InRange(At(-8.5), 0.5, 0.55);
+        Assert.Equal(0.05, At(-15), 3);
     }
 
     [Fact]

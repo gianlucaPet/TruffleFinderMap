@@ -5,11 +5,12 @@ import './style.css';
 import { bindChartTips, rainChart } from './chart';
 import { cellBounds, cellName, cellScore, cellsGeoJson, loadCellDetails, loadGrid, loadGridSpecies, type GridMeta, type GridSpecies, knownShare, usable } from './grid';
 import { fetchLiveRain } from './live';
+import { MEASURED, windowSource } from './source';
 import { computeMicro, MICRO_WANTS } from './microhabitat';
 import { curveStep, PART_LABEL, partOf, partRange, seasonStatus, withCurve, type Part, type SeasonStatus } from './season';
 import { addFind, addReserved, deleteFind, deleteReserved, exportAll, findsGeoJson, importAll, loadFinds, loadReserved, parseReserved, reservedGeoJson } from './finds';
 import type { ComuneDetail, ComuneProps, LegalPeriod, Meta, Reserved, ScoresFile, Species, SpeciesFile } from './types';
-import { BASE, CLC_LABEL, esc, getJson, legalDate, monthLabel, monthName, RELIABILITY, SCALE, scoreColor, scoreInk, scoreWord, SOIL_LABEL, MEASURED, sourceLabel } from './util';
+import { BASE, CLC_LABEL, esc, getJson, legalDate, monthLabel, monthName, RELIABILITY, SCALE, scoreColor, scoreInk, scoreWord, SOIL_LABEL } from './util';
 
 interface State {
   species: string;
@@ -629,8 +630,8 @@ async function renderCellSheet(k: number) {
   const known = scores.known.includes(istat);
   const kShare = knownShare(grid, k, new Set(scores.known));
   const kFactor = 0.9 + 0.1 * kShare;
-  // temperature: la scheda del comune è alla sua quota media, la zona alla sua (−0,65 °C ogni 100 m)
-  const dT = Math.round((cd.e[1] - d.elev.mean) / 100) * -0.65;
+  // temperature: la scheda del comune è alla sua quota media, la zona alla sua (−0,55 °C ogni 100 m)
+  const dT = Math.round((cd.e[1] - d.elev.mean) / 100) * -0.55;
   const hosts = lc ? Object.entries(sp.hostClasses).map(([c]) => [c, lc[c] ?? 0] as const).filter(([, f]) => f >= 0.02).sort((a, b) => b[1] - a[1]) : [];
   const row = (c: string, title: string, txt: string, val: number) => `<li class="${c}"><span class="ico">${ico(c)}</span><div><b>${title}</b><br>${txt}</div><span class="pct">${pct(val)}</span></li>`;
   const topoWanted = Object.keys(sp.topo ?? {}).map(t => ({ water: 'vicino a fossi e torrenti', sunny: 'versanti al sole', north: 'versanti freschi a nord', flat: 'zone pianeggianti' })[t]).filter(Boolean).join(', ');
@@ -967,13 +968,20 @@ async function fillLive(p: HTMLElement) {
   }
 }
 
+/** Seconda parte di weatherOrigin: temperature e previsioni. */
+function tempOrigin(d: ComuneDetail): string {
+  const t = d.tempStations;
+  if (!t || t.year < 0.05) return ` Temperature e previsioni: modelli meteo, celle di circa 25 km${t ? '; il passato è corretto con lo scarto dai termometri vicini' : ''}.`;
+  return ` Temperature passate ${t.year >= MEASURED ? '<b>misurate</b>' : 'in parte <b>misurate</b>'} ${t.n === 8 ? 'dagli' : 'dai'} ${t.n} termometri più adatti (il più vicino a ${String(t.km).replace('.', ',')} km), riportate alla quota.${t.year >= MEASURED ? '' : ' Giorni senza misure: modelli meteo corretti con lo scarto da questi termometri.'} Previsioni: modelli meteo.`;
+}
+
 /** Una riga che dice se la pioggia passata è misurata o stimata. */
 function weatherOrigin(d: ComuneDetail): string {
   const r = d.rainStations;
   // mesi passati in cui le stazioni vicine non avevano dati validi
   const gaps = r && d.weather.ms ? d.weather.months.filter((m, i) => m < meta.today.slice(0, 7) && d.weather.ms![i] < MEASURED) : [];
   return `<p class="muted small">${r
-    ? `Pioggia passata <b>misurata</b> ${r.n > 1 ? `dai ${r.n} pluviometri più vicini` : 'da un pluviometro'} (${r.n > 1 ? 'il primo ' : ''}a ${String(r.km).replace('.', ',')} km dal centro del comune), ${esc(r.by)}.${gaps.length ? ` In ${gaps.length === 1 ? 'un mese' : `${gaps.length} mesi`} mancano misure valide e la pioggia è in tutto o in parte stimata.` : ''} Temperature e previsioni: modelli meteo, celle di circa 25 km.`
+    ? `Pioggia passata <b>misurata</b> ${r.n > 1 ? `dai ${r.n} pluviometri più vicini` : 'da un pluviometro'} (${r.n > 1 ? 'il primo ' : ''}a ${String(r.km).replace('.', ',')} km dal centro del comune), ${esc(r.by)}.${gaps.length ? ` In ${gaps.length === 1 ? 'un mese' : `${gaps.length} mesi`} mancano misure valide e la pioggia è in tutto o in parte stimata.` : ''}${tempOrigin(d)}`
     : 'Pioggia e temperature <b>stimate</b> da modelli meteo, su celle di circa 25 km.'}</p>`;
 }
 
@@ -984,7 +992,7 @@ function weatherRows(m: MonthDetail | undefined): string {
         const c = cls(w.sc, 0.6, 0.3);
         return `<li class="${c}"><span class="ico" aria-hidden="true">${ico(c)}</span>
           <div><b>${esc(w.l)}</b> <small>${esc(w.p)}</small><br>${esc(w.t)}
-          <small class="src src-${w.src}">${sourceLabel(w.src, /pioggia/.test(w.t) ? w.ms : 0)}</small></div>
+          <small class="src src-${w.src}">${windowSource(w)}</small></div>
           <span class="pct">${Math.round(w.sc * 100)}%</span></li>`;
       }).join('')
     : '';

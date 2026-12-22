@@ -98,8 +98,8 @@ public enum DataSource
     Climatology = 3,
 }
 
-/// <summary>Meteo di un giorno; RainMeasured = pioggia di pluviometri vicini, non stimata.</summary>
-public sealed record DailyWeather(double Rain, double TMean, double TMin, DataSource Source, bool RainMeasured = false);
+/// <summary>Meteo di un giorno; RainMeasured e TempMeasured = valori delle stazioni vicine, non stimati.</summary>
+public sealed record DailyWeather(double Rain, double TMean, double TMin, DataSource Source, bool RainMeasured = false, bool TempMeasured = false);
 
 /// <summary>Valori mensili "normali" (media di più anni) o stimati (normale + anomalia stagionale).</summary>
 public sealed record MonthlyWeather(double Rain, double TMean, double TMinAbs, int MaxDry);

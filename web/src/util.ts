@@ -46,20 +46,6 @@ export const RELIABILITY: Record<string, { label: string; cls: string }> = {
   low: { label: 'bassa', cls: 'rel-low' },
 };
 
-const SOURCE_LABEL: Record<string, string> = {
-  oss: 'stima da modelli meteo',
-  prev: 'previsione 16 gg',
-  stag: 'previsione stagionale',
-  clim: 'media storica',
-};
-
-/** Quota di giorni con pioggia misurata da cui un periodo si può dire "misurato". */
-export const MEASURED = 0.8;
-
-/** Da dove viene un dato meteo; measured = quota di giorni con la pioggia dei pluviometri (0 o assente = ricostruita dai modelli). */
-export const sourceLabel = (src: string, measured = 0): string =>
-  src !== 'oss' || measured < 0.05 ? SOURCE_LABEL[src] ?? '' : measured >= MEASURED ? 'pioggia misurata' : 'pioggia in parte misurata';
-
 /** Scala sequenziale (una tinta, chiaro → scuro) per il punteggio 0–100. */
 export const SCALE: [number, string][] = [
   [1, '#f3e6c4'],

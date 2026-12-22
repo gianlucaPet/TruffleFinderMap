@@ -4,20 +4,29 @@ using TartufoMap.Pipeline.Model;
 
 namespace TartufoMap.Pipeline.Sources;
 
-public sealed record ArchiveStation(string Id, string Name, double Lat, double Lon, List<double?> Rain);
+/// <summary>Rain parte da RainArchive.Start, Min e Max (temperature) da RainArchive.TempFrom.</summary>
+public sealed record ArchiveStation(string Id, string Name, double Lat, double Lon, List<double?> Rain, double? Elev = null, List<double?>? Min = null, List<double?>? Max = null);
 
-/// <summary>Pioggia giornaliera (0-24, ora solare) di una rete: una serie per stazione, tutte dal giorno Start. Fonte, licenza e data servono a chi legge la copia pubblicata.</summary>
-public sealed record RainArchive(DateOnly Start, List<ArchiveStation> Stations, string? Source = null, DateOnly? Updated = null);
+/// <summary>Pioggia e temperature giornaliere (0-24, ora solare) di una rete: serie per stazione, tutte dallo stesso giorno. Fonte, licenza e data servono a chi legge la copia pubblicata.</summary>
+public sealed record RainArchive(DateOnly Start, List<ArchiveStation> Stations, string? Source = null, DateOnly? Updated = null, DateOnly? TempStart = null)
+{
+    /// <summary>Le temperature servono solo per il periodo usato dal punteggio (circa 20 mesi).</summary>
+    public static readonly DateOnly FirstTemp = new(2025, 1, 1);
+    /// <summary>Primo giorno delle serie Min e Max.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateOnly TempFrom => TempStart ?? new DateOnly(2025, 1, 1);
+}
 
 /// <summary>Valori giornalieri di una stazione, prima di entrare nell'archivio.</summary>
-public sealed record DailyReport(string Name, double Lat, double Lon, Dictionary<DateOnly, double> Rain, string? Id = null);
+public sealed record DailyReport(string Name, double Lat, double Lon, Dictionary<DateOnly, double> Rain, string? Id = null,
+    Dictionary<DateOnly, (double Min, double Max)>? Temp = null, double? Elev = null);
 
 /// <summary>
 /// Rete che non offre lo storico a ogni richiesta (Umbria, Marche): lo storico ufficiale è nel repo, i giorni nuovi si raccolgono
 /// ogni notte da Meteo-Hub, che senza registrazione mostra solo gli ultimi 10 giorni. L'archivio completo si tiene in cache e si
 /// pubblica con il sito: se la cache va persa si riparte dalla copia pubblicata.
 /// </summary>
-public sealed class RainArchiveNetwork(HttpClient http, string key, string label, string? officialCsv = null, string? backupUrl = null, string? credit = null, TimeSpan? pause = null)
+public sealed class RainArchiveNetwork(HttpClient http, string key, string label, string? officialCsv = null, string? officialTempCsv = null, string? backupUrl = null, string? credit = null, TimeSpan? pause = null)
 {
     private const string Api = "https://meteohub.agenziaitaliameteo.it/api/observations";
     /// <summary>Giorni che si possono ancora leggere senza registrazione, con un margine.</summary>
@@ -32,6 +41,7 @@ public sealed class RainArchiveNetwork(HttpClient http, string key, string label
     {
         var file = Path.Combine(paths.CacheDir, "archive", key + ".json");
         var seed = TryRead(Path.Combine(paths.StaticDir, "pioggia", key + ".json"));
+        var seedTemp = TryRead(Path.Combine(paths.StaticDir, "temperature", key + ".json"));
         var archive = TryRead(file) ?? await BackupAsync(log) ?? seed ?? new RainArchive(RainStations.FirstDay, []);
 
         try
@@ -39,7 +49,7 @@ public sealed class RainArchiveNetwork(HttpClient http, string key, string label
             // si rileggono sempre tutti i giorni visibili: qualche stazione trasmette in ritardo e un avvio può saltare
             var reports = await HubAsync(Enumerable.Range(1, HubDays).Select(k => today.AddDays(-k)).ToList(), log);
             archive = Merge(archive, reports, today);
-            log($"Pluviometri {label}: {reports.Count} stazioni lette da Meteo-Hub");
+            log($"Stazioni {label}: {reports.Count(r => r.Rain.Count > 0)} con pioggia e {reports.Count(r => r.Temp?.Count > 0)} con temperature lette da Meteo-Hub");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { log($"  {label}: Meteo-Hub non disponibile ({ex.Message})"); }
 
@@ -47,8 +57,12 @@ public sealed class RainArchiveNetwork(HttpClient http, string key, string label
             try { archive = Merge(archive, ParseUmbriaCsv(await http.GetStringAsync(officialCsv)), today); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { log($"  {label}: dati ufficiali non disponibili ({ex.Message})"); }
 
+        if (officialTempCsv is not null)
+            try { archive = Merge(archive, ParseUmbriaTempCsv(await http.GetStringAsync(officialTempCsv)), today); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { log($"  {label}: temperature ufficiali non disponibili ({ex.Message})"); }
+
         // lo storico ufficiale nel repo vince su tutto
-        if (seed is not null) archive = Merge(archive, Reports(seed), today);
+        foreach (var s in new[] { seed, seedTemp }) if (s is not null) archive = Merge(archive, Reports(s), today);
         archive = archive with { Source = credit, Updated = today };
         Json.Write(file, archive);
         Json.Write(Path.Combine(paths.WebDataDir, "misure", key + ".json"), archive);
@@ -94,15 +108,18 @@ public sealed class RainArchiveNetwork(HttpClient http, string key, string label
     }
 
     private static List<DailyReport> Reports(RainArchive a) => a.Stations.Select(s => new DailyReport(s.Name, s.Lat, s.Lon,
-        s.Rain.Select((v, i) => (v, i)).Where(x => x.v is not null).ToDictionary(x => a.Start.AddDays(x.i), x => x.v!.Value), s.Id)).ToList();
+        s.Rain.Select((v, i) => (v, i)).Where(x => x.v is not null).ToDictionary(x => a.Start.AddDays(x.i), x => x.v!.Value), s.Id,
+        (s.Min ?? []).Zip(s.Max ?? []).Select((v, i) => (v, i)).Where(x => x.v.First is not null && x.v.Second is not null)
+            .ToDictionary(x => a.TempFrom.AddDays(x.i), x => (x.v.First!.Value, x.v.Second!.Value)), s.Elev)).ToList();
 
     /// <summary>Aggiunge i valori all'archivio (quelli nuovi sostituiscono i vecchi). Le stazioni si riconoscono dal codice, dal nome
     /// o, se il nome è cambiato, dalla posizione (entro 600 m, e solo se nessun'altra ha quel nome).</summary>
     public static RainArchive Merge(RainArchive a, IReadOnlyCollection<DailyReport> reports, DateOnly today)
     {
-        var stations = a.Stations.Select(s => s with { Rain = [.. s.Rain] }).ToList();
+        var stations = a.Stations.Select(s => s with { Rain = [.. s.Rain], Min = [.. s.Min ?? []], Max = [.. s.Max ?? []] }).ToList();
         var byId = stations.DistinctBy(s => s.Id).ToDictionary(s => s.Id);
         var byName = stations.GroupBy(s => Norm(s.Name)).ToDictionary(g => g.Key, g => g.First());
+        var elev = new Dictionary<string, double>();
         var named = reports.Select(r => Norm(r.Name)).ToHashSet();
         foreach (var r in reports)
         {
@@ -112,20 +129,32 @@ public sealed class RainArchiveNetwork(HttpClient http, string key, string label
                     .MinBy(x => RainStations.Km(x.Lat, x.Lon, r.Lat, r.Lon));
             if (s is null)
             {
-                s = new ArchiveStation(r.Id ?? name, r.Name, r.Lat, r.Lon, []);
+                s = new ArchiveStation(r.Id ?? name, r.Name, r.Lat, r.Lon, [], r.Elev, [], []);
                 if (!byId.TryAdd(s.Id, s)) continue;
                 byName[name] = s;
                 stations.Add(s);
             }
             foreach (var (d, mm) in r.Rain)
             {
-                int i = d.DayNumber - a.Start.DayNumber;
-                if (i < 0 || d >= today) continue; // oggi è incompleto
-                while (s.Rain.Count <= i) s.Rain.Add(null);
-                s.Rain[i] = Math.Round(mm, 1);
+                if (d < today) Put(s.Rain, d.DayNumber - a.Start.DayNumber, mm); // oggi è incompleto
             }
+            foreach (var (d, t) in r.Temp ?? [])
+            {
+                // minima uguale alla massima: sensore bloccato o una sola lettura
+                if (d >= today || t.Min >= t.Max) continue;
+                Put(s.Min!, d.DayNumber - a.TempFrom.DayNumber, t.Min);
+                Put(s.Max!, d.DayNumber - a.TempFrom.DayNumber, t.Max);
+            }
+            if (r.Elev is { } e) elev[s.Id] = e;
         }
-        return a with { Stations = stations };
+        return a with { TempStart = a.TempFrom, Stations = stations.Select(s => elev.TryGetValue(s.Id, out var e) ? s with { Elev = e } : s).ToList() };
+
+        static void Put(List<double?> list, int i, double v)
+        {
+            if (i < 0) return;
+            while (list.Count <= i) list.Add(null);
+            list[i] = Math.Round(v, 1);
+        }
     }
 
     /// <summary>Nome senza accenti, spazi e punteggiatura: "S.Benedetto V.S." = "S. BENEDETTO V.S.".</summary>
@@ -137,30 +166,75 @@ public sealed class RainArchiveNetwork(HttpClient http, string key, string label
         // il giorno solare comincia alle 23 UTC del giorno prima
         var utc = days.SelectMany(d => new[] { d.AddDays(-1), d }).Distinct().Order().ToList();
         var intervals = new Dictionary<string, HubStation>();
+        var temps = new Dictionary<string, HubTemp>();
         foreach (var d in utc)
         {
-            var q = $"reftime: >={d:yyyy-MM-dd} 00:00,<={d:yyyy-MM-dd} 23:59;product:B13011;license:CCBY_COMPLIANT";
-            try { AddHub(intervals, await http.GetByteArrayAsync($"{Api}?networks=dpcn-{key}&q={Uri.EscapeDataString(q)}")); }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { log($"  {label}, {d:yyyy-MM-dd}: {ex.Message}"); }
+            foreach (var product in new[] { "B13011", "B12101" }) // pioggia, temperatura
+            {
+                var q = $"reftime: >={d:yyyy-MM-dd} 00:00,<={d:yyyy-MM-dd} 23:59;product:{product};license:CCBY_COMPLIANT";
+                try
+                {
+                    var json = await http.GetByteArrayAsync($"{Api}?networks=dpcn-{key}&q={Uri.EscapeDataString(q)}");
+                    if (product == "B13011") AddHub(intervals, json); else AddHubTemp(temps, json);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { log($"  {label}, {d:yyyy-MM-dd} {product}: {ex.Message}"); }
+            }
         }
-        return DailyFromHub(intervals.Values, days);
+        // prima la pioggia: per le temperature la stazione è la stessa, con lo stesso nome
+        return [.. DailyFromHub(intervals.Values, days), .. DailyTempFromHub(temps.Values, days)];
     }
 
     /// <summary>Intervalli di pioggia di una stazione: fine (UTC) → millimetri e durata in secondi.</summary>
     public sealed record HubStation(string Name, double Lat, double Lon, Dictionary<DateTime, (double Mm, int Seconds)> Values);
 
-    /// <summary>Risposta di Meteo-Hub: pioggia a intervalli di 1, 5 o 15 minuti, con l'ora di fine intervallo in UTC.</summary>
-    public static void AddHub(Dictionary<string, HubStation> stations, byte[] json)
+    /// <summary>Letture di temperatura (°C) di una stazione, per ora UTC.</summary>
+    public sealed record HubTemp(string Name, double Lat, double Lon, Dictionary<DateTime, double> Values);
+
+    private static IEnumerable<(string Name, double Lat, double Lon, JsonElement Prod)> HubStations(JsonDocument doc)
     {
-        using var doc = JsonDocument.Parse(json);
         foreach (var o in doc.RootElement.GetProperty("data").EnumerateArray())
         {
             var stat = o.GetProperty("stat");
             var name = stat.GetProperty("details").EnumerateArray().Where(x => x.GetProperty("var").GetString() == "B01019").Select(x => x.GetProperty("val").GetString()).FirstOrDefault();
-            if (string.IsNullOrWhiteSpace(name)) continue;
-            if (!stations.TryGetValue(name, out var s))
-                stations[name] = s = new HubStation(name, stat.GetProperty("lat").GetDouble(), stat.GetProperty("lon").GetDouble(), []);
-            foreach (var p in o.GetProperty("prod").EnumerateArray())
+            if (!string.IsNullOrWhiteSpace(name)) yield return (name, stat.GetProperty("lat").GetDouble(), stat.GetProperty("lon").GetDouble(), o.GetProperty("prod"));
+        }
+    }
+
+    /// <summary>Risposta di Meteo-Hub: temperature istantanee in kelvin, ogni 10-30 minuti.</summary>
+    public static void AddHubTemp(Dictionary<string, HubTemp> stations, byte[] json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        foreach (var (name, lat, lon, prod) in HubStations(doc))
+        {
+            if (!stations.TryGetValue(name, out var s)) stations[name] = s = new HubTemp(name, lat, lon, []);
+            foreach (var p in prod.EnumerateArray())
+                foreach (var v in p.GetProperty("val").EnumerateArray())
+                    if (v.GetProperty("val") is { ValueKind: JsonValueKind.Number } n && n.GetDouble() - 273.15 is >= -35 and <= 48 and var t)
+                        s.Values[DateTime.Parse(v.GetProperty("ref").GetString()!, CultureInfo.InvariantCulture)] = t;
+        }
+    }
+
+    /// <summary>Minima e massima 0-24 in ora solare; servono letture in almeno 23 ore su 24. I picchi di una sola lettura (oltre 6 °C da entrambe le vicine) si tolgono.</summary>
+    public static List<DailyReport> DailyTempFromHub(IEnumerable<HubTemp> stations, IReadOnlyCollection<DateOnly> days) =>
+        stations.Select(s => new DailyReport(s.Name, s.Lat, s.Lon, [], Temp: s.Values
+                .Select(v => (At: v.Key.AddHours(1), T: v.Value)).GroupBy(v => DateOnly.FromDateTime(v.At))
+                .Where(g => days.Contains(g.Key) && g.Select(v => v.At.Hour).Distinct().Count() >= 23)
+                .ToDictionary(g => g.Key, g =>
+                {
+                    var t = g.OrderBy(v => v.At).Select(v => v.T).ToList();
+                    var ok = t.Where((v, i) => i == 0 || i == t.Count - 1 || !(Math.Abs(v - t[i - 1]) > 6 && Math.Abs(v - t[i + 1]) > 6 && Math.Sign(v - t[i - 1]) == Math.Sign(v - t[i + 1]))).ToList();
+                    return (ok.Min(), ok.Max());
+                })))
+            .Where(r => r.Temp!.Count > 0).ToList();
+
+    /// <summary>Risposta di Meteo-Hub: pioggia a intervalli di 1, 5 o 15 minuti, con l'ora di fine intervallo in UTC.</summary>
+    public static void AddHub(Dictionary<string, HubStation> stations, byte[] json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        foreach (var (name, lat, lon, prod) in HubStations(doc))
+        {
+            if (!stations.TryGetValue(name, out var s)) stations[name] = s = new HubStation(name, lat, lon, []);
+            foreach (var p in prod.EnumerateArray())
             {
                 // "1,0,900" = accumulo (1) su 900 secondi
                 var range = p.GetProperty("trange").GetString()!.Split(',');
@@ -183,23 +257,41 @@ public sealed class RainArchiveNetwork(HttpClient http, string key, string label
     /// <summary>Open data della Regione Umbria: una riga per sensore e giorno, a volte ripetuta.</summary>
     public static List<DailyReport> ParseUmbriaCsv(string csv)
     {
+        var all = new Dictionary<string, DailyReport>();
+        foreach (var (r, day, cell) in UmbriaRows(csv, all, "CUMDAY"))
+            if (Number(cell(0)) is >= 0 and <= 400 and var v)
+                r.Rain[day] = r.Rain.TryGetValue(day, out var old) ? Math.Max(old, v) : v;
+        return [.. all.Values];
+    }
+
+    /// <summary>Come sopra, per le temperature: se una stazione ha più sensori vale il primo.</summary>
+    public static List<DailyReport> ParseUmbriaTempCsv(string csv)
+    {
+        var all = new Dictionary<string, DailyReport>();
+        foreach (var (r, day, cell) in UmbriaRows(csv, all, "MINDAY", "MAXDAY"))
+            if (Number(cell(0)) is >= -35 and <= 48 and var min && Number(cell(1)) is >= -35 and <= 48 and var max)
+                r.Temp!.TryAdd(day, (min, max));
+        return [.. all.Values];
+    }
+
+    private static double? Number(string s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null;
+
+    private static IEnumerable<(DailyReport Report, DateOnly Day, Func<int, string> Cell)> UmbriaRows(string csv, Dictionary<string, DailyReport> all, params string[] columns)
+    {
         var lines = csv.Split('\n');
         var head = Split(lines[0].TrimStart('\uFEFF'));
         int Col(string n) => Array.IndexOf(head, n) is var i && i >= 0 ? i : throw new InvalidDataException($"colonna {n} mancante");
-        int id = Col("ID_STAZIONE"), name = Col("NOME_STAZIONE"), lat = Col("LATITUDINE"), lon = Col("LONGITUDINE"),
-            y = Col("ANNO"), m = Col("MESE"), d = Col("GIORNO"), mm = Col("CUMDAY");
+        int id = Col("ID_STAZIONE"), name = Col("NOME_STAZIONE"), lat = Col("LATITUDINE"), lon = Col("LONGITUDINE"), y = Col("ANNO"), m = Col("MESE"), d = Col("GIORNO");
+        var values = columns.Select(Col).ToArray();
         var inv = CultureInfo.InvariantCulture;
-        var all = new Dictionary<string, DailyReport>();
         foreach (var line in lines.Skip(1))
         {
             var c = Split(line);
-            if (c.Length != head.Length || !double.TryParse(c[mm], NumberStyles.Float, inv, out var v) || v is < 0 or > 400) continue;
-            if (!DateOnly.TryParseExact($"{c[y]}-{c[m].PadLeft(2, '0')}-{c[d].PadLeft(2, '0')}", "yyyy-MM-dd", inv, DateTimeStyles.None, out var day)) continue;
+            if (c.Length != head.Length || !DateOnly.TryParseExact($"{c[y]}-{c[m].PadLeft(2, '0')}-{c[d].PadLeft(2, '0')}", "yyyy-MM-dd", inv, DateTimeStyles.None, out var day)) continue;
             if (!all.TryGetValue(c[id], out var r))
-                all[c[id]] = r = new DailyReport(c[name], double.Parse(c[lat], inv), double.Parse(c[lon], inv), [], c[id]);
-            r.Rain[day] = r.Rain.TryGetValue(day, out var old) ? Math.Max(old, v) : v;
+                all[c[id]] = r = new DailyReport(c[name], double.Parse(c[lat], inv), double.Parse(c[lon], inv), [], c[id], []);
+            yield return (r, day, i => c[values[i]]);
         }
-        return [.. all.Values];
 
         static string[] Split(string line)
         {

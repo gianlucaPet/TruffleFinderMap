@@ -164,7 +164,7 @@ public class RainStationsTests
         var w = new TartufoMap.Pipeline.Scoring.WeatherSeries(Enumerable.Repeat(new MonthlyWeather(70, 12, 1, 10), 12).ToArray());
         for (int i = 0; i < 30; i++) w.SetDay(new DateOnly(2026, 6, 1).AddDays(i), new DailyWeather(1, 20, 10, DataSource.Observed, RainMeasured: i < 12));
         Assert.Equal(0.4, w.Month(2026, 6).RainMeasured);
-        Assert.Equal(0.4, w.Shifted(2).Month(2026, 6).RainMeasured);
+        Assert.Equal(0.4, w.Shifted((2, 2)).Month(2026, 6).RainMeasured);
         Assert.Equal(0, w.Month(2026, 7).RainMeasured);
     }
 

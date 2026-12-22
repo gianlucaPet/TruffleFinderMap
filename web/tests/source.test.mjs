@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { windowSource } from '../src/source.ts';
+
+test('etichetta della fonte: pioggia, temperatura o entrambe', () => {
+  const both = 'pioggia 100 mm · temp. media 20,0 °C';
+  const w = (t, ms, mt, src = 'oss') => windowSource({ t, src, ms, mt });
+  assert.equal(w(both, 1, 1), 'pioggia e temperatura misurate');
+  assert.equal(w(both, 1, 0), 'pioggia misurata, temperatura stimata');
+  assert.equal(w(both, 1, 0.4), 'pioggia misurata, temperatura in parte misurata');
+  assert.equal(w(both, 0, 0), 'stima da modelli meteo');
+  assert.equal(w('pioggia 100 mm', 0.9, 0), 'pioggia misurata');
+  assert.equal(w('minima -4,0 °C (danni sotto -5)', 1, 1), 'temperatura misurata');
+  assert.equal(w(both, 1, 1, 'prev'), 'previsione 16 gg');
+});

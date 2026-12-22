@@ -1,5 +1,6 @@
 import type { ComuneDetail } from './types';
-import { monthLabel, sourceLabel } from './util';
+import { sourceLabel } from './source';
+import { monthLabel } from './util';
 
 /**
  * Grafico a barre della pioggia mensile con la media storica come tacca.

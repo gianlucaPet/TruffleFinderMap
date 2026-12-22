@@ -6,14 +6,16 @@ namespace TartufoMap.Pipeline.Sources;
 
 public sealed record Cell(string Key, GeoPoint Point, List<string> ComuneIds);
 
-/// <summary>Serie meteo pronte: KeyOf dice quale serie usa ogni comune, Measured i comuni con la pioggia misurata da stazioni vicine.</summary>
-public sealed record WeatherSet(Dictionary<string, WeatherSeries> Series, Dictionary<string, string> KeyOf, Dictionary<string, MeasuredRain> Measured, IReadOnlyList<string>? BadGauges = null);
+/// <summary>Serie meteo pronte: KeyOf dice quale serie usa ogni comune, Measured e Temps i comuni con pioggia e temperature misurate da stazioni vicine.</summary>
+public sealed record WeatherSet(Dictionary<string, WeatherSeries> Series, Dictionary<string, string> KeyOf, Dictionary<string, MeasuredRain> Measured, IReadOnlyList<string>? BadGauges = null,
+    Dictionary<string, MeasuredTemp>? Temps = null);
 
 /// <summary>
 /// Costruisce le serie meteo per cella. Celle "fini" (0,25°, circa 25 km) per osservato, previsione e stagionale;
 /// celle "larghe" (0,5°) per la climatologia, che costa molte chiamate e si scarica una sola volta.
 /// </summary>
-public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<string> log, RainStations? stations = null)
+public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<string> log, RainStations? stations = null,
+    TempStations? thermometers = null, IReadOnlyDictionary<string, double>? weatherElev = null)
 {
     public const double FineStep = 0.25;
     public const double CoarseStep = 0.5;
@@ -42,9 +44,13 @@ public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<str
     /// <summary>Cella meteo di una serie (la parte prima di "#").</summary>
     public static string CellOf(string key) => key.Split('#')[0];
 
+    /// <summary>Fascia di quota (100 m) di un punto rispetto al punto meteo della cella, e spostamento di temperatura che le corrisponde.</summary>
+    public static int Band(double elev, double refElev) => (int)Math.Round((elev - refElev) / 100);
+    public static (double Mean, double Min) BandShift(int band) => (band * 100 * WeatherSeries.MeanLapse, band * 100 * WeatherSeries.MinLapse);
+
     /// <summary>
-    /// Una serie per ogni cella fine e, dove ci sono pluviometri vicini, una per comune: temperatura della cella,
-    /// pioggia passata delle stazioni.
+    /// Una serie per ogni cella fine e, dove ci sono pluviometri vicini, una per comune: pioggia e temperature
+    /// passate delle stazioni, il resto dal modello corretto con lo scarto misurato in quel comune.
     /// </summary>
     public async Task<WeatherSet> BuildAsync(List<Comune> comuni, DateOnly today, DateOnly obsStart)
     {
@@ -71,10 +77,13 @@ public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<str
 
         var comuneCoarse = comuni.ToDictionary(c => c.Id, c => CellKey(c.Lat, c.Lon, CoarseStep));
         if (stations is not null) await stations.LoadAsync(today);
+        if (thermometers is not null) await thermometers.LoadAsync(today, stations?.Archives ?? []);
 
         var result = new Dictionary<string, WeatherSeries>();
         var keyOf = new Dictionary<string, string>();
         var measured = new Dictionary<string, MeasuredRain>();
+        var temps = new Dictionary<string, MeasuredTemp>();
+        var biases = new List<double>();
         var byId = comuni.ToDictionary(c => c.Id);
         var shifts = new List<double>();
         for (int i = 0; i < fine.Count; i++)
@@ -84,40 +93,63 @@ public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<str
             var coarseNormals = NormalsFor(cell, comuneCoarse, climByCoarse);
             var normals = coarseNormals is null ? NormalsFromDaily(cache) : Calibrate(coarseNormals, cache);
             if (coarseNormals is not null) shifts.Add(normals[6].TMean - coarseNormals[6].TMean);
-            result[cell.Key] = Series(i, normals, null);
+            result[cell.Key] = Series(i, normals, null, null, TempBias.None);
             foreach (var id in cell.ComuneIds)
             {
                 keyOf[id] = cell.Key;
-                if (stations?.At(byId[id].Lat, byId[id].Lon) is not { } rain) continue;
-                measured[id] = rain;
+                var c = byId[id];
+                var rain = stations?.At(c.Lat, c.Lon);
+                var temp = TempAt(c, cell.Key);
+                if (rain is null && temp is null) continue;
+                if (rain is not null) measured[id] = rain;
+                var bias = TempBias.None;
+                if (temp is not null)
+                {
+                    temps[id] = temp;
+                    bias = TempBias.From(Enumerable.Range(0, cache.Rain.Count).Where(d => cache.TMean[d] is not null && cache.TMin[d] is not null)
+                        .Select(d => (cache.Start.AddDays(d), cache.TMean[d]!.Value, cache.TMin[d]!.Value)), temp);
+                    biases.Add(bias.Mean.Average());
+                }
                 keyOf[id] = ComuneKey(cell.Key, id);
-                result[keyOf[id]] = Series(i, WithMeasuredRain(normals, rain), rain);
+                result[keyOf[id]] = Series(i, bias.Apply(rain is null ? normals : WithMeasuredRain(normals, rain)), rain, temp, bias);
             }
         }
         if (shifts.Count > 0)
             log($"Normali allineate ai punti meteo: {shifts.Count} celle, scarto di temperatura medio {shifts.Average(Math.Abs):0.0} °C, massimo {shifts.Max(Math.Abs):0.0} °C");
         if (stations is not null) log($"Pioggia misurata da stazioni vicine: {measured.Count} comuni su {comuni.Count}");
-        return new WeatherSet(result, keyOf, measured, stations?.Suspects);
+        if (thermometers is not null && biases.Count > 0)
+            log($"Temperature misurate da stazioni vicine: {temps.Count} comuni su {comuni.Count}, modello corretto in media di {biases.Average():+0.0;-0.0} °C (da {biases.Min():+0.0;-0.0} a {biases.Max():+0.0;-0.0})");
+        return new WeatherSet(result, keyOf, measured, stations?.Suspects, temps);
 
-        WeatherSeries Series(int i, MonthlyWeather[] normals, MeasuredRain? rain)
+        // stimate alla quota media del comune, poi riportate al punto meteo: chi legge la serie la sposta di nuovo alla sua fascia di quota
+        MeasuredTemp? TempAt(Comune c, string cell)
+        {
+            if (thermometers is null || c.Elevations.Length == 0 || weatherElev?.TryGetValue(cell, out var refElev) != true) return null;
+            double elev = c.Elevations.Average();
+            var back = BandShift(Band(elev, refElev));
+            return thermometers.At(c.Lat, c.Lon, elev) is { } t
+                ? t with { Mean = t.Mean.Select(v => v - back.Mean).ToArray(), Min = t.Min.Select(v => v - back.Min).ToArray() } : null;
+        }
+
+        WeatherSeries Series(int i, MonthlyWeather[] normals, MeasuredRain? rain, MeasuredTemp? temp, TempBias bias)
         {
             var cache = daily[fine[i].Key];
             var series = new WeatherSeries(normals);
 
             for (int d = 0; d < cache.Rain.Count; d++)
                 if (cache.Rain[d] is { } r && cache.TMean[d] is { } tm && cache.TMin[d] is { } tn)
-                    series.SetDay(cache.Start.AddDays(d), rain?.On(cache.Start.AddDays(d)) is { } mm
-                        ? new DailyWeather(mm, tm, tn, DataSource.Observed, RainMeasured: true)
-                        : new DailyWeather(r, tm, tn, DataSource.Observed));
+                {
+                    // lo scarto vale per l'archivio: il modello delle previsioni sbaglia diversamente e corretto così peggiora
+                    var date = cache.Start.AddDays(d);
+                    SetDay(date, r, tm + bias.Mean[date.Month - 1], tn + bias.Min[date.Month - 1], DataSource.Observed);
+                }
 
             foreach (var row in forecast[i])
             {
                 if (row.Rain is not { } r || row.TMean is not { } tm || row.TMin is not { } tn) continue;
                 bool past = row.Date < today;
                 if (past && series.Daily.ContainsKey(row.Date)) continue; // l'archivio vince sul passato
-                series.SetDay(row.Date, past && rain?.On(row.Date) is { } mm
-                    ? new DailyWeather(mm, tm, tn, DataSource.Observed, RainMeasured: true)
-                    : new DailyWeather(r, tm, tn, past ? DataSource.Observed : DataSource.Forecast));
+                SetDay(row.Date, r, tm, tn, past ? DataSource.Observed : DataSource.Forecast);
             }
 
             if (seasonal is not null)
@@ -131,6 +163,15 @@ public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<str
                 }
 
             return series;
+
+            // passato: misura se c'è, altrimenti il modello
+            void SetDay(DateOnly date, double r, double tm, double tn, DataSource source)
+            {
+                bool past = source == DataSource.Observed;
+                var mm = past ? rain?.On(date) : null;
+                var t = past ? temp?.On(date) : null;
+                series.SetDay(date, new DailyWeather(mm ?? r, t?.Mean ?? tm, t?.Min ?? tn, source, mm is not null, t is not null));
+            }
         }
     }
 

@@ -10,7 +10,8 @@ public sealed record WindowResult(
     DataSource Source,
     string Period,
     double Rain,
-    double RainMeasured = 0);
+    double RainMeasured = 0,
+    double TempMeasured = 0);
 
 public sealed record HabitatResult(double Score, double Altitude, double Cover, bool Known, bool CoverEstimated, double Soil, bool SoilEstimated);
 
@@ -170,7 +171,7 @@ public static class ScoringEngine
             var agg = w.Aggregate(start, end);
             var (score, text) = ScoreWindow(win, agg);
 
-            results.Add(new WindowResult(win.Label, Math.Round(score, 3), text, agg.DominantSource, PeriodLabel(start, end), agg.Rain, agg.RainMeasured));
+            results.Add(new WindowResult(win.Label, Math.Round(score, 3), text, agg.DominantSource, PeriodLabel(start, end), agg.Rain, agg.RainMeasured, agg.TempMeasured));
             // Fattore limitante: la finestra più importante pesa per intero, le altre in proporzione.
             logSum += win.Weight / maxWeight * Math.Log(Math.Max(score, Floor));
             weightSum += win.Weight;
@@ -211,7 +212,7 @@ public static class ScoringEngine
         }
         if (win.Frost is { } f && !double.IsNaN(agg.TMinAbs))
         {
-            parts.Add(1.0 - Ramp(-agg.TMinAbs, -f.Ok, -f.Bad));
+            parts.Add(Ramp(agg.TMinAbs, f.Bad, f.Ok));
             text.Add($"minima {agg.TMinAbs.ToString("0.0", It)} °C (danni sotto {f.Ok:0})");
         }
 

@@ -2,14 +2,15 @@ using TartufoMap.Pipeline.Model;
 
 namespace TartufoMap.Pipeline.Scoring;
 
-/// <summary>Aggregato meteo di una finestra temporale, con la quota di giorni per tipo di fonte e di giorni con pioggia misurata.</summary>
+/// <summary>Aggregato meteo di una finestra temporale, con la quota di giorni per tipo di fonte e di giorni con pioggia e temperature misurate.</summary>
 public sealed record WindowAggregate(
     double Rain,
     double TMean,
     double TMinAbs,
     int MaxDry,
     IReadOnlyDictionary<DataSource, double> SourceShare,
-    double RainMeasured = 0)
+    double RainMeasured = 0,
+    double TempMeasured = 0)
 {
     public DataSource DominantSource =>
         SourceShare.OrderByDescending(kv => kv.Value).First().Key;
@@ -34,19 +35,22 @@ public sealed class WeatherSeries
 
     public MonthlyWeather Normal(int month) => _normals[month - 1];
 
-    /// <summary>Gradiente termico medio con la quota (°C per metro): circa -0,65 °C ogni 100 m.</summary>
-    public const double LapseRate = -0.0065;
+    /// <summary>
+    /// Variazione con la quota (°C per metro) di media e minima, ricavata da 460 termometri: di notte l'aria fredda si ferma
+    /// nelle valli e la quota conta meno.
+    /// </summary>
+    public const double MeanLapse = -0.0055, MinLapse = -0.0045;
 
     /// <summary>
-    /// Copia della serie con le temperature spostate di dT °C (pioggia invariata): il meteo di una zona
-    /// più alta o più bassa del punto meteo. dT = 0 restituisce la serie stessa.
+    /// Copia della serie con le temperature spostate di shift °C (pioggia invariata): il meteo di una zona
+    /// più alta o più bassa del punto meteo. Con spostamento 0 restituisce la serie stessa.
     /// </summary>
-    public WeatherSeries Shifted(double dT)
+    public WeatherSeries Shifted((double Mean, double Min) shift)
     {
-        if (dT == 0) return this;
-        MonthlyWeather M(MonthlyWeather m) => m with { TMean = Math.Round(m.TMean + dT, 1), TMinAbs = Math.Round(m.TMinAbs + dT, 1) };
+        if (shift == (0, 0)) return this;
+        MonthlyWeather M(MonthlyWeather m) => m with { TMean = Math.Round(m.TMean + shift.Mean, 1), TMinAbs = Math.Round(m.TMinAbs + shift.Min, 1) };
         var r = new WeatherSeries(_normals.Select(M).ToArray());
-        foreach (var (d, day) in _daily) r._daily[d] = day with { TMean = day.TMean + dT, TMin = day.TMin + dT };
+        foreach (var (d, day) in _daily) r._daily[d] = day with { TMean = day.TMean + shift.Mean, TMin = day.TMin + shift.Min };
         foreach (var (k, m) in _seasonal) r._seasonal[k] = M(m);
         return r;
     }
@@ -67,7 +71,7 @@ public sealed class WeatherSeries
     public WindowAggregate Aggregate(DateOnly start, DateOnly end)
     {
         double rain = 0, tWeighted = 0, tDays = 0, tMinAbs = double.PositiveInfinity;
-        int maxDry = 0, streak = 0, measured = 0;
+        int maxDry = 0, streak = 0, measured = 0, tMeasured = 0;
         var share = new Dictionary<DataSource, double>();
         int totalDays = end.DayNumber - start.DayNumber + 1;
 
@@ -87,6 +91,7 @@ public sealed class WeatherSeries
                 {
                     rain += day.Rain;
                     if (day.RainMeasured) measured++;
+                    if (day.TempMeasured) tMeasured++;
                     tWeighted += day.TMean;
                     tDays++;
                     tMinAbs = Math.Min(tMinAbs, day.TMin);
@@ -125,7 +130,8 @@ public sealed class WeatherSeries
             double.IsPositiveInfinity(tMinAbs) ? double.NaN : Math.Round(tMinAbs, 1),
             maxDry,
             normalized,
-            Math.Round((double)measured / totalDays, 2));
+            Math.Round((double)measured / totalDays, 2),
+            Math.Round((double)tMeasured / totalDays, 2));
     }
 
     /// <summary>Pioggia e temperatura media di un mese intero (per i grafici).</summary>

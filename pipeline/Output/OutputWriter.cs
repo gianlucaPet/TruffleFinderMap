@@ -25,14 +25,14 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
         var gridFile = Path.Combine(paths.StaticDir, "grid.json");
         var grid = File.Exists(gridFile) ? Json.Read<GridFile>(gridFile) : null;
 
-        // Meteo corretto per la quota: temperatura spostata di -0,65 °C ogni 100 m sopra il punto meteo (fasce da 100 m).
+        // Meteo corretto per la quota: media spostata di -0,55 °C e minima di -0,45 °C ogni 100 m sopra il punto meteo (fasce da 100 m).
         var shifted = new Dictionary<(string Key, int Band), WeatherSeries>();
         int BandOf(string key, double elev) =>
-            grid?.WeatherElev?.TryGetValue(WeatherStore.CellOf(key), out var refElev) == true ? (int)Math.Round((elev - refElev) / 100) : 0;
+            grid?.WeatherElev?.TryGetValue(WeatherStore.CellOf(key), out var refElev) == true ? WeatherStore.Band(elev, refElev) : 0;
         WeatherSeries SeriesAt(string key, int band)
         {
             if (!shifted.TryGetValue((key, band), out var ws))
-                shifted[(key, band)] = ws = weather.Series[key].Shifted(band * 100 * WeatherSeries.LapseRate);
+                shifted[(key, band)] = ws = weather.Series[key].Shifted(WeatherStore.BandShift(band));
             return ws;
         }
         WeatherSeries ComuneSeries(Comune c) =>
@@ -93,6 +93,7 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
                                 t = wr.Text,
                                 src = SourceCode(wr.Source),
                                 ms = wr.RainMeasured > 0 ? wr.RainMeasured : (double?)null,
+                                mt = wr.TempMeasured > 0 ? wr.TempMeasured : (double?)null,
                             }),
                         }),
                 };
@@ -138,6 +139,7 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
                 known = c.KnownSpecies,
                 cell = WeatherStore.CellOf(cellOf[c.Id]),
                 rainStations = weather.Measured.TryGetValue(c.Id, out var mr) ? new { n = mr.Stations, km = mr.NearestKm, by = mr.Label } : null,
+                tempStations = weather.Temps?.TryGetValue(c.Id, out var mt) == true ? new { n = mt.Stations, km = mt.NearestKm, year = w.Aggregate(today.AddDays(-365), today.AddDays(-1)).TempMeasured } : null,
                 landCover = c.LandCover?.OrderByDescending(x => x.Value).ToDictionary(x => x.Key, x => Math.Round(x.Value, 3)),
                 landCoverSource = c.LandCoverSource,
                 soil = c.Soil?.OrderByDescending(x => x.Value).ToDictionary(x => x.Key, x => x.Value),

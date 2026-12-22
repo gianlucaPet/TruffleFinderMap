@@ -4,9 +4,9 @@ using TartufoMap.Pipeline.Model;
 
 namespace TartufoMap.Pipeline.Sources;
 
-public sealed record RainStation(string Id, string Name, double Lat, double Lon);
+public sealed record RainStation(string Id, string Name, double Lat, double Lon, double? Elev = null);
 
-/// <summary>Una rete regionale di pluviometri: elenco delle stazioni attive e pioggia giornaliera (ore 0-24).</summary>
+/// <summary>Una rete regionale: elenco delle stazioni attive e un valore al giorno (pioggia delle ore 0-24, oppure temperatura minima o massima).</summary>
 public interface IRainStationSource
 {
     /// <summary>Nome breve, usato anche come cartella della cache.</summary>
@@ -21,44 +21,57 @@ public interface IRainStationSource
 /// Servizio Idrologico della Regione Toscana, dataset "Stazioni meteo-idrologiche" su dati.toscana.it (CC BY-SA 4.0).
 /// Ogni richiesta restituisce l'intera serie storica della stazione, fino al giorno prima.
 /// </summary>
-public sealed class SirToscanaSource(HttpClient http) : IRainStationSource
+public sealed class SirToscanaSource(HttpClient http, SirToscanaSource.Kind kind = SirToscanaSource.Kind.Rain, SirToscanaSource? shared = null) : IRainStationSource
 {
+    public enum Kind { Rain, TMin, TMax }
+
     private const string Series = "PLUVIOMETRIA - Aggregazione a 24 ore (0-24)";
     private const string Url = "https://www.sir.toscana.it/archivio/dati.php?D=json";
+    /// <summary>L'elenco è lento e uguale per tutte le grandezze: si scarica una volta sola.</summary>
+    private byte[]? _list;
 
-    public string Key => "sir";
+    public string Key => kind switch { Kind.TMin => "sir-min", Kind.TMax => "sir-max", _ => "sir" };
     public string Label => "Servizio Idrologico della Regione Toscana";
 
-    public async Task<List<RainStation>> StationsAsync(int year) => ParseStations(await http.GetByteArrayAsync(Url + "_stations"), year);
+    private async Task<byte[]> ListAsync() => _list ??= shared is null ? await http.GetByteArrayAsync(Url + "_stations") : await shared.ListAsync();
+
+    public async Task<List<RainStation>> StationsAsync(int year) => ParseStations(await ListAsync(), year, kind switch
+    {
+        Kind.TMin => "TERMOMETRIA - Minima giornaliera",
+        Kind.TMax => "TERMOMETRIA - Massima giornaliera",
+        _ => Series,
+    });
 
     public async Task<Dictionary<DateOnly, double>> RainAsync(RainStation s) =>
-        ParseRain(await http.GetByteArrayAsync($"{Url}&IDST=pluvio0_24&IDS={Uri.EscapeDataString(s.Id)}"));
+        kind == Kind.Rain ? ParseRain(await http.GetByteArrayAsync($"{Url}&IDST=pluvio0_24&IDS={Uri.EscapeDataString(s.Id)}"))
+        : ParseRain(await http.GetByteArrayAsync($"{Url}&IDST={(kind == Kind.TMin ? "termo_min" : "termo_max")}&IDS={Uri.EscapeDataString(s.Id)}"), -35, 48);
 
-    /// <summary>Stazioni con dati di pioggia nell'anno indicato o nel precedente (a gennaio l'anno nuovo può mancare).</summary>
-    public static List<RainStation> ParseStations(byte[] json, int year)
+    /// <summary>Stazioni con dati della serie nell'anno indicato o nel precedente (a gennaio l'anno nuovo può mancare).</summary>
+    public static List<RainStation> ParseStations(byte[] json, int year, string series = Series)
     {
         using var doc = JsonDocument.Parse(json);
         var list = new List<RainStation>();
         foreach (var f in doc.RootElement.GetProperty("features").EnumerateArray())
         {
             var p = f.GetProperty("properties");
-            if (p.GetProperty("Consistenza") is not { ValueKind: JsonValueKind.Object } c || !c.TryGetProperty(Series, out var s)) continue;
+            if (p.GetProperty("Consistenza") is not { ValueKind: JsonValueKind.Object } c || !c.TryGetProperty(series, out var s)) continue;
             var years = s.GetProperty("Anni").EnumerateArray().SelectMany(a => a.EnumerateArray()).Select(y => y.GetString()).ToHashSet();
             if (!years.Contains($"{year}") && !years.Contains($"{year - 1}")) continue;
             var xy = f.GetProperty("geometry").GetProperty("coordinates");
-            list.Add(new RainStation(p.GetProperty("Codice").GetString()!, p.GetProperty("Nome").GetString()!, xy[1].GetDouble(), xy[0].GetDouble()));
+            list.Add(new RainStation(p.GetProperty("Codice").GetString()!, p.GetProperty("Nome").GetString()!, xy[1].GetDouble(), xy[0].GetDouble(),
+                p.TryGetProperty("Quota mslm", out var q) && double.TryParse(q.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var elev) ? elev : null));
         }
         return list;
     }
 
-    public static Dictionary<DateOnly, double> ParseRain(byte[] json)
+    public static Dictionary<DateOnly, double> ParseRain(byte[] json, double min = 0, double max = 600)
     {
         using var doc = JsonDocument.Parse(json);
         var rain = new Dictionary<DateOnly, double>();
         foreach (var d in doc.RootElement.GetProperty("properties").GetProperty("SerieDati").EnumerateArray())
         {
             if (d.GetProperty("TipoValore").GetString() == "@" || d.GetProperty("Valore").GetString() is not { } v) continue;
-            if (!double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var mm) || mm is < 0 or > 600) continue;
+            if (!double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var mm) || mm < min || mm > max) continue;
             rain[DateOnly.ParseExact(d.GetProperty("Data").GetString()![..10], "yyyy-MM-dd", CultureInfo.InvariantCulture)] = mm;
         }
         return rain;
@@ -81,112 +94,35 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
     public const double MaxNearestKm = 12;
     private const double RadiusKm = 25;
     private const int Neighbours = 5;
-    private const int MaxFailures = 5;
-    /// <summary>L'elenco delle stazioni a volte impiega più di un minuto: senza, la rete intera andrebbe persa.</summary>
-    private const int ListAttempts = 4;
     /// <summary>Tempo massimo per rete a ogni avvio: un servizio lento non deve bloccare la pubblicazione notturna.</summary>
     private static readonly TimeSpan MaxTime = TimeSpan.FromMinutes(45);
     public static readonly DateOnly FirstDay = new(WeatherStore.ClimFirstYear, 1, 1);
 
-    private sealed record Cache(DateOnly Start, List<double?> Rain, DateOnly Checked);
     private sealed record Loaded(RainStation Station, double?[] Rain, string Label);
 
     private List<Loaded> _all = [];
     private readonly HashSet<Loaded> _suspect = [];
     public int Count => _all.Count;
+    /// <summary>Archivi caricati (Umbria, Marche): contengono anche le temperature.</summary>
+    public List<(string Label, RainArchive Archive)> Archives { get; } = [];
     /// <summary>Stazioni che ora segnano valori incompatibili con le vicine: l'app non le usa per la pioggia in diretta.</summary>
     public IReadOnlyList<string> Suspects => _suspect.Select(s => RainArchiveNetwork.Norm(s.Station.Name)).Distinct().Order().ToList();
     /// <summary>Reti con almeno una stazione caricata.</summary>
     public IReadOnlySet<string> Labels => _all.Select(s => s.Label).ToHashSet();
 
-    private async Task<List<RainStation>> StationListAsync(IRainStationSource src, int year)
-    {
-        for (int attempt = 1; ; attempt++)
-        {
-            try { return await src.StationsAsync(year); }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException && attempt < ListAttempts)
-            {
-                log($"  {src.Label}: elenco non disponibile ({ex.Message}), riprovo…");
-                await Task.Delay((pause ?? TimeSpan.FromSeconds(1)) * 10 * attempt);
-            }
-        }
-    }
-
-    /// <summary>Un file rovinato vale come assente: la serie si riscarica.</summary>
-    private static T? TryRead<T>(string file) where T : class
-    {
-        try { return File.Exists(file) ? Json.Read<T>(file) : null; }
-        catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException) { return null; }
-    }
-
     public async Task LoadAsync(DateOnly today)
     {
+        var loader = new StationLoader(paths, log, pause);
         foreach (var net in archives ?? [])
         {
             var a = await net.LoadAsync(paths, today, log);
+            Archives.Add((net.Label, a));
             var before = Enumerable.Repeat((double?)null, Math.Max(0, a.Start.DayNumber - FirstDay.DayNumber)).ToArray();
             _all.AddRange(a.Stations.Where(s => s.Rain.Count > 0).Select(s => new Loaded(new RainStation(s.Id, s.Name, s.Lat, s.Lon), [.. before, .. s.Rain], net.Label)));
         }
         foreach (var src in sources)
         {
-            var dir = Path.Combine(paths.CacheDir, "stations", src.Key);
-            var listFile = Path.Combine(dir, "stations.json");
-            List<RainStation> stations;
-            try
-            {
-                stations = await StationListAsync(src, today.Year);
-                if (stations.Count == 0) throw new InvalidDataException("elenco vuoto");
-                Json.Write(listFile, stations);
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                log($"  {src.Label}: elenco non disponibile ({ex.Message})");
-                if (!File.Exists(listFile)) continue;
-                stations = TryRead<List<RainStation>>(listFile) ?? [];
-            }
-            stations = stations.DistinctBy(s => s.Id).ToList();
-
-            string FileOf(RainStation s) => Path.Combine(dir, "rain", s.Id + ".json");
-            var caches = new Dictionary<string, Cache>();
-            foreach (var s in stations) if (TryRead<Cache>(FileOf(s)) is { Rain: not null } c) caches[s.Id] = c;
-            var due = stations.Where(s => !caches.ContainsKey(s.Id))
-                .Concat(stations.Where(s => caches.TryGetValue(s.Id, out var c) && c.Checked < today).OrderBy(s => caches[s.Id].Checked))
-                .ToList();
-            if (due.Count > 0) log($"Pluviometri {src.Label}: {stations.Count} attivi, ne aggiorno {due.Count}…");
-            int failures = 0, done = 0;
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            foreach (var s in due)
-            {
-                if (clock.Elapsed > MaxTime) { log("  tempo massimo superato: il resto al prossimo avvio."); break; }
-                // anche un tentativo fallito conta come controllo: la stazione torna in fondo alla fila e non blocca le altre
-                caches.TryGetValue(s.Id, out var old);
-                var next = (old ?? new Cache(FirstDay, [], today)) with { Checked = today };
-                try
-                {
-                    var rain = await src.RainAsync(s);
-                    // oggi è incompleto: si tiene solo fino a ieri
-                    var days = rain.Keys.Where(d => d >= FirstDay && d < today).ToList();
-                    int n = days.Count == 0 ? 0 : days.Max().DayNumber - FirstDay.DayNumber + 1;
-                    // una serie molto più corta di prima è un errore del servizio, non un aggiornamento
-                    if (old is null || n >= old.Rain.Count - 60)
-                        next = new Cache(FirstDay, Enumerable.Range(0, n).Select(i => rain.TryGetValue(FirstDay.AddDays(i), out var v) ? v : (double?)null).ToList(), today);
-                    failures = 0;
-                    done++;
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    log($"  {s.Name}: {ex.Message}");
-                    // si ferma solo se è il servizio a non rispondere, non per una singola stazione con dati illeggibili
-                    bool down = ex is TaskCanceledException or IOException || ex is HttpRequestException { StatusCode: null or >= System.Net.HttpStatusCode.InternalServerError };
-                    if (down) failures++;
-                }
-                caches[s.Id] = next;
-                Json.Write(FileOf(s), next);
-                if (failures >= MaxFailures) { log("  il servizio non risponde: continuo con i dati in cache."); break; }
-                await Task.Delay(pause ?? TimeSpan.FromSeconds(1));
-            }
-            if (due.Count > 0) log($"  aggiornati {done} su {due.Count}");
-            _all.AddRange(stations.Where(s => caches.TryGetValue(s.Id, out var c) && c.Rain.Count > 0).Select(s => new Loaded(s, [.. caches[s.Id].Rain], src.Label)));
+            foreach (var (s, rain) in await loader.LoadAsync(src, "Pluviometri", today, FirstDay, MaxTime)) _all.Add(new Loaded(s, rain, src.Label));
         }
         int spikes = DropSpikes(), bad = DropBroken();
         if (_all.Count > 0) log($"Pluviometri: {_all.Count} stazioni, {spikes} giorni e {bad} mesi scartati perché incompatibili con le stazioni vicine; {_suspect.Count} stazioni escluse ora");

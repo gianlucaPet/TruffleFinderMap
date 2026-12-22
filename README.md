@@ -34,7 +34,7 @@ pipeline/ (.NET 10)  ── ogni notte ──►  web/public/data/*.json  ──
 
    La **pioggia passata** è quella misurata dai pluviometri regionali (vedi passi 10 e 11); Open-Meteo resta dove mancano misure valide.
 
-   Il meteo è calcolato su celle da 0,25° (circa 25 km); la climatologia su celle da 0,5°, poi allineata al punto della cella fine con i mesi osservati (temperatura per intero, pioggia per metà): i due punti possono stare a quote molto diverse. Le temperature di ogni comune e di ogni zona da 1 km vengono poi riportate alla loro quota (−0,65 °C ogni 100 m, fasce da 100 m). Tutto resta in cache in `pipeline/.cache`.
+   Il meteo è calcolato su celle da 0,25° (circa 25 km); la climatologia su celle da 0,5°, poi allineata al punto della cella fine con i mesi osservati (temperatura per intero, pioggia per metà): i due punti possono stare a quote molto diverse. Le temperature di ogni comune e di ogni zona da 1 km vengono poi riportate alla loro quota (−0,55 °C ogni 100 m la media, −0,45 la minima, fasce da 100 m). Tutto resta in cache in `pipeline/.cache`.
 6. **Punteggio** (`pipeline/Scoring/ScoringEngine.cs`): `punteggio = habitat × meteo`, poi ridotto dall'app secondo il periodo (vedi sotto).
    - **Habitat** = quota adatta × (0,25 × terreno utilizzabile + 0,75 × bosco simbionte) × (0,4 + 0,6 × terreno adatto) × (0,90 + 0,10 × zona nota).
      - Terreno utilizzabile = tutto tranne aree urbane, acque, spiagge, rocce nude e ghiacciai: lì l'habitat va a zero.
@@ -103,6 +103,8 @@ Un passo alla volta: si sviluppa, si prova, poi si passa al successivo.
 - [ ] **9. Meteo a circa 9 km** (ERA5-Land): costa circa 5 volte le chiamate Open-Meteo, quindi il primo scaricamento va distribuito su più giorni.
 - [x] **10. Pioggia misurata, Toscana**: 387 pluviometri del Servizio Idrologico regionale al posto della pioggia stimata; temperature e previsioni restano di Open-Meteo, che fa anche da riserva.
 - [x] **11. Pioggia misurata, Umbria e Marche**: circa 260 pluviometri, storico ufficiale nel repo, raccolta automatica ogni notte e pioggia di oggi in diretta nella scheda.
+- [x] **12. Temperature misurate**: circa 460 termometri delle tre regioni, riportati alla quota; medie storiche e previsione stagionale corrette con le misure.
+- [ ] **13. Acqua nel terreno**: pioggia meno evaporazione, invece della sola pioggia. Per il nero gli studi indicano il bilancio idrico estivo come fattore principale ([mercati francesi, 48 anni](https://www.researchgate.net/publication/260375866)), per il bianco agosto come mese più critico ([San Miniato](https://www.mdpi.com/2071-1050/18/11/5543)).
 
 ### Da migliorare
 
@@ -120,7 +122,12 @@ Cose che funzionano ma non convincono del tutto, messe da parte per dopo.
 | 8 | Nelle Marche la posizione dei boschi resta quella del 2007 | una carta regionale più recente, se esce |
 | 8 | Circa un terzo del bosco 2007 non è bosco in CORINE (boschi piccoli, arbusteti, zone miste): il tipo è stimato dal resto del comune | inventario forestale regionale |
 | 8 | Arbusteti, prati, vigneti e uliveti delle Marche hanno ancora una ripartizione tipica | stesso metodo del bosco |
-| 10 | Le temperature restano stimate dai modelli, anche in Toscana | il SIR pubblica anche minime e massime di circa 250 stazioni |
+| 12 | La media vera del giorno è stimata: semisomma di minima e massima meno uno scarto medio del mese | usare la media vera dove c'è (Marche) |
+| 12 | Quote delle stazioni umbre prese dal modello del terreno; 7 hanno una posizione incerta (oltre 50 m di quota) | verificarle |
+| 12 | Gelate: decide una sola notte e tra −5 e −12 °C il punteggio scende in fretta | usare la media delle 3 notti più fredde |
+| 12 | Caldo estivo: vicino a 27 °C mezzo grado sposta molto bianco e scorzone, e San Miniato (zona classica del bianco) è a 26,5 | cercare una fonte migliore per il massimo |
+| 12 | Un termometro sempre sbagliato non viene scoperto, perché è confrontato con il suo scarto abituale (es. Illice, +2,9 °C) | controllo sul valore assoluto |
+| 12 | La notte più fredda del mese ha ancora 1,4 °C di errore | tenere conto di conche e fondovalle |
 | 10 | Un solo valore di pioggia per comune: nei comuni grandi (es. Grosseto) le zone lontane dal centro possono essere diverse | calcolarla per gruppi di zone |
 | 11 | Le stazioni delle Marche che non sono su Meteo-Hub (circa 50 su 163) si fermano al 21/12/2026 | aggiungere ogni anno il nuovo annale o un'estrazione da SIRMIP |
 | 11 | GitHub sospende gli avvii notturni dopo 60 giorni senza modifiche al repo: oltre 10 giorni di fermo i dati di Umbria e Marche si perdono | riattivare il workflow quando arriva l'email di GitHub, o renderlo automatico |
@@ -170,6 +177,24 @@ Prova da aprile 2025 a novembre 2026, ogni stazione stimata senza usare i suoi d
 |---|---|---|
 | Pioggia del mese: Open-Meteo → stazioni vicine | 39% → 25% | 32% → 18% |
 | Giorni di fila senza pioggia: Open-Meteo → stazioni vicine | 3,2 → 1,7 | 2,8 → 1,1 |
+
+### Temperature misurate (passo 12)
+
+- **Periodo:** dal 2025. Il punteggio guarda circa 20 mesi indietro, prima non serve.
+- **Fonti:** Toscana, minime e massime giornaliere del SIR (circa 250 stazioni). Umbria, open data regionali. Marche, annale 2025 e SIRMIP on-line 2026. Per Umbria e Marche i giorni nuovi arrivano da Meteo-Hub, con la stessa raccolta notturna della pioggia. Licenze come per la pioggia.
+- **Metodo** (`TempStations.cs`): in ogni comune, media delle 8 stazioni più adatte entro 30 km, pesata con 1/(distanza² + 16 + (dislivello/10 m)²) e riportata alla quota (−0,55 °C ogni 100 m la media, −0,45 la minima). Servono almeno 3 stazioni entro 20 km.
+- **Media del giorno:** le reti danno minima e massima. La semisomma supera la media vera di 0–0,6 °C secondo il mese (70 stazioni umbre nel 2015 e 147 marchigiane nel 2026), che si tolgono.
+- **Strumenti guasti:** si scartano i giorni lontani dallo scarto abituale tra la stazione e le vicine; una conca sempre fredda resta.
+- **Dove mancano misure, nelle medie storiche e nella previsione stagionale** vale il modello, corretto con il suo scarto medio dalle misure nello stesso mese dell'anno. Le previsioni a 16 giorni non si correggono: vengono da un altro modello, e in prova la correzione le peggiorava (da 0,40 a 0,53 °C).
+
+Prova da aprile 2025 a novembre 2026, ogni stazione stimata senza usare i suoi dati:
+
+| Errore medio | Toscana | Umbria | Marche |
+|---|---|---|---|
+| Media del mese: Open-Meteo → stazioni vicine | 1,10 → 0,64 °C | 0,93 → 0,64 °C | 1,04 → 0,69 °C |
+| Minima assoluta del mese: Open-Meteo → stazioni vicine | 2,2 → 1,3 °C | 2,1 → 1,4 °C | 2,3 → 1,3 °C |
+
+Dove mancano misure (prova da aprile a novembre 2026): il modello da solo sbaglia la media del mese di 1,05 °C, corretto con il 2025 di 0,87.
 
 ### Tipo di bosco nelle Marche (passo 8)
 
