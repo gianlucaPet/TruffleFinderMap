@@ -86,6 +86,9 @@ public sealed class GridPreparer(Action<string> log)
         await ToscanaLandCover(lcDir, lcTos);
         UmbriaLandCover(lcDir, lcUm);
         MarcheLandCover(lcDir, lcUm);
+        var mixFile = Path.Combine(lcDir, MarcheForest.MixFile);
+        if (!File.Exists(mixFile)) throw new InvalidOperationException($"Manca {MarcheForest.MixFile} in .cache/landcover: esegui prima 'landcover'.");
+        var forest = MarcheForest.Load(lcDir, Env(Crs.Utm33, "Marche"), Json.Read<Dictionary<string, Dictionary<string, double>>>(mixFile));
         ToscanaSoil(soilDir, soTos, soilClassifier);
         GeologySoil(Path.Combine(soilDir, "umbria_geo", "POLUC.shp"), soUm, soilClassifier, r => $"{r["Titolo"]} | {r["Livello"]} | {r["DESCRIZION"]}", ["Titolo", "Livello", "DESCRIZION"]);
         GeologySoil(Path.Combine(soilDir, "marche_geo", "pol_geol.shp"), soUm, soilClassifier, r => $"{r["NOME"]} | {r["NOME_COMPL"]} | {r["TESSITURE"]}", ["NOME", "NOME_COMPL", "TESSITURE"]);
@@ -117,7 +120,7 @@ public sealed class GridPreparer(Action<string> log)
                 {
                     double lon = wLon + (a + 0.5) * Dlon / Samples, lat = sLat + (b + 0.5) * Dlat / Samples;
                     var (lx, ly) = (tos ? mtTos : mtUtm).Transform(lon, lat);
-                    if ((tos ? lcTos : lcUm).At(lx, ly) is { } d1) { nlc++; foreach (var (k, w) in d1) lc[k] = lc.GetValueOrDefault(k) + w; }
+                    if ((tos ? lcTos : lcUm).At(lx, ly) is { } d1) { nlc++; foreach (var (k, w) in tos ? d1 : forest.Resolve(c, lx, ly, d1)) lc[k] = lc.GetValueOrDefault(k) + w; }
                     var (sx, sy) = tos ? (lx, ly) : mt3004.Transform(lon, lat);
                     if ((tos ? soTos : soUm).At(sx, sy) is { } d2) { nso++; foreach (var (k, w) in d2) so[k] = so.GetValueOrDefault(k) + w; }
                 }
@@ -262,31 +265,16 @@ public sealed class GridPreparer(Action<string> log)
     {
         log("Umbria: CLC 2018…");
         int n = 0;
-        foreach (var file in Directory.GetFiles(dir, "umbria_*.json.gz").Order())
+        foreach (var (code, rings) in MarcheForest.ReadClcPages(dir, "umbria_*.json.gz", "code_18"))
         {
-            using var fs = File.OpenRead(file);
-            using var gz = new GZipStream(fs, CompressionMode.Decompress);
-            using var doc = JsonDocument.Parse(gz);
-            foreach (var f in doc.RootElement.GetProperty("features").EnumerateArray())
-            {
-                var code = f.GetProperty("properties").GetProperty("code_18").GetString();
-                var g = f.GetProperty("geometry");
-                if (code is not { Length: 3 } || g.ValueKind != JsonValueKind.Object) continue;
-                var rings = new List<double[]>();
-                var coords = g.GetProperty("coordinates");
-                IEnumerable<JsonElement> polys = g.GetProperty("type").GetString() == "MultiPolygon" ? coords.EnumerateArray() : [coords];
-                foreach (var poly in polys)
-                    foreach (var ring in poly.EnumerateArray())
-                        rings.Add(ring.EnumerateArray().SelectMany(c => new[] { c[0].GetDouble(), c[1].GetDouble() }).ToArray());
-                raster.FillRings([.. rings], raster.Id(code, () => new Dictionary<string, double> { [code] = 1 }));
-                n++;
-            }
+            raster.FillRings(rings, raster.Id(code, () => new Dictionary<string, double> { [code] = 1 }));
+            n++;
         }
         if (n == 0) throw new InvalidOperationException("Mancano le pagine Umbria in .cache/landcover: esegui prima 'landcover'.");
         log($"  {n} poligoni");
     }
 
-    // --- Marche: CUS 2007 (UTM33), solo 2° livello ---
+    // --- Marche: CUS 2007 (UTM33), solo 2° livello: il tipo di bosco arriva da MarcheForest ---
     private void MarcheLandCover(string dir, ClassRaster raster)
     {
         log("Marche: CUS 2007…");

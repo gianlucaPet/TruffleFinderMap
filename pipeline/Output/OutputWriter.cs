@@ -170,7 +170,7 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
                 "Meteo: Open-Meteo (ERA5/ECMWF IFS, previsioni 16 gg, stagionale ECMWF SEAS5) – CC BY 4.0",
                 "Confini comunali: ISTAT via openpolis/geojson-italy",
                 "Quote: EU-DEM 25 m (Copernicus) via OpenTopoData",
-                "Uso del suolo: Regione Toscana (Uso e Copertura del Suolo 2019, Geoscopio), Regione Umbria (CORINE Land Cover 2018), Regione Marche (Carta Uso del Suolo 2007) – CC BY 4.0 / Copernicus",
+                "Uso del suolo: Regione Toscana (Uso e Copertura del Suolo 2019, Geoscopio), Regione Umbria (CORINE Land Cover 2018), Regione Marche (Carta Uso del Suolo 2007, con il tipo di bosco da CORINE Land Cover 2018, Agenzia europea dell'ambiente) – CC BY 4.0 / Copernicus",
                 "Terreno: Regione Toscana (DB Pedologico), Regione Umbria (Carta geologica), Regione Marche (Carta geologica 1:10.000) – CC BY 4.0",
                 "Zone tartufigene: Regione Toscana (L.R. 36/2023, allegato A), Regione Umbria (scheda dei prodotti tradizionali), IPLA – Regione Marche (carta del nero pregiato, 2000), più una lista di zone tradizionali compilata a mano",
                 "Mappa satellitare: Esri World Imagery",

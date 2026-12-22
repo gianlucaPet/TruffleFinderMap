@@ -187,13 +187,21 @@ public sealed class SampleOverlay : IOverlay
         log?.Invoke($"    {n} poligoni elaborati, {_cls.Count(c => c is not null) * 100.0 / _x.Length:0}% dei punti classificati");
     }
 
-    public Dictionary<string, Dictionary<string, double>> Fractions()
+    /// <summary>Punti classificati: comune, coordinate (nel sistema della carta) e classe.</summary>
+    public IEnumerable<(string Comune, double X, double Y, IReadOnlyDictionary<string, double> Classes)> Points() =>
+        Enumerable.Range(0, _x.Length).Where(i => _cls[i] is not null).Select(i => (_ids[_comune[i]], _x[i], _y[i], _cls[i]!));
+
+    public Dictionary<string, Dictionary<string, double>> Fractions() => Fractions((_, _, _, cls) => cls);
+
+    /// <summary>Come Fractions, ma la classe di ogni punto passa prima da <paramref name="resolve"/> (comune, x, y, classe).</summary>
+    public Dictionary<string, Dictionary<string, double>> Fractions(Func<string, double, double, IReadOnlyDictionary<string, double>, IReadOnlyDictionary<string, double>> resolve)
     {
         var res = new Dictionary<string, Dictionary<string, double>>();
         for (int i = 0; i < _x.Length; i++)
         {
-            if (_cls[i] is not { } cls) continue;
+            if (_cls[i] is not { } raw) continue;
             var id = _ids[_comune[i]];
+            var cls = resolve(id, _x[i], _y[i], raw);
             var d = res.TryGetValue(id, out var x) ? x : res[id] = [];
             double share = 1.0 / _pointsPerComune[_comune[i]];
             foreach (var (k, w) in cls) d[k] = d.GetValueOrDefault(k) + share * w;

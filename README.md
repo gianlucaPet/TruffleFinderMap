@@ -12,7 +12,7 @@ pipeline/ (.NET 10)  ── ogni notte ──►  web/public/data/*.json  ──
 2. **Bosco** (`landcover`, una volta): percentuale di superficie per classe CORINE di 3° livello in ogni comune, da una carta ufficiale per regione:
    - Toscana: Uso e Copertura del Suolo 2019 (Geoscopio, WFS; i poligoni sono già divisi per comune, con l'area);
    - Umbria: CORINE Land Cover 2018 (FeatureServer regionale);
-   - Marche: Carta Uso del Suolo 2007 (shapefile). Ha solo il 2° livello, quindi il bosco è ripartito in modo tipico: 85% latifoglie, 8% conifere, 7% misti.
+   - Marche: Carta Uso del Suolo 2007 (shapefile) per dove c'è bosco, CORINE Land Cover 2018 per il tipo (vedi passo 8).
 3. **Terreno** (`soil`, una volta): classi calcareo, marnoso, argilloso, arenaceo, sabbioso, alluvionale, colluviale e acido, ricavate dalla litologia:
    - Toscana: DB Pedologico 1:10.000;
    - Umbria: Carta geologica regionale;
@@ -97,10 +97,33 @@ Un passo alla volta: si sviluppa, si prova, poi si passa al successivo.
 **Dati nuovi**
 
 - [x] **7. Zone tartufigene da fonti ufficiali**: elenchi e carte regionali aggiunti alla lista a mano in `known_areas.json` (`official`), con la fonte nella scheda. Fuori elenco la riduzione scende dal 25% al 10%, perché le fonti sono parziali.
-- [ ] **8. Bosco delle Marche più recente**: CLC 2018 uniforme per le tre regioni, al posto della carta del 2007. Bloccato finché il servizio ISPRA (`sdi.isprambiente.it/geoserver/lc1/wfs`) non torna online.
+- [x] **8. Tipo di bosco nelle Marche**: la carta del 2007 dice dove c'è bosco, CORINE Land Cover 2018 dice se è di latifoglie, conifere o misto. Prima il tipo era presunto uguale ovunque.
 - [ ] **9. Meteo a circa 9 km** (ERA5-Land): costa circa 5 volte le chiamate Open-Meteo, quindi il primo scaricamento va distribuito su più giorni.
 - [ ] **10. Stazioni meteo vere, prima regione**: interfaccia comune, Open-Meteo come riserva e SIR Toscana.
 - [ ] **11. Stazioni meteo vere, Umbria e Marche**: Servizio Idrografico Umbria (open data) e SIRMIP/AMAP Marche.
+
+### Da migliorare
+
+Cose che funzionano ma non convincono del tutto, messe da parte per dopo.
+
+| Passo | Cosa non convince | Idea |
+|---|---|---|
+| tutti | I punteggi non sono mai stati confrontati con ritrovamenti veri | usare i ritrovamenti salvati nell'app, quando saranno abbastanza |
+| filtri | "Punteggio minimo" vale solo per la mappa, non per la classifica | decidere se applicarlo anche lì |
+| 4 | Nero pregiato nelle Marche: la deroga al confine con l'Abruzzo è solo una nota | serve l'elenco ufficiale dei comuni |
+| 6 | Le percentuali della curva sono una nostra stima; fonti deboli per bianchetto e nero liscio, incerta la fine di dicembre per il bianco | cercare dati di raccolta per settimana |
+| 7 | 40 comuni delle Marche hanno il punteggio pieno di una zona nota, ma la carta dice solo "terreno adatto" | riduzione del 5%, a metà tra nota (0%) e fuori elenco (10%) |
+| 7 | La carta delle Marche è del 2000 e la soglia di un terzo del territorio è una nostra scelta | chiedere ad AMAP carte più recenti, anche del bianco |
+| 7 | Nessuna fonte ufficiale per scorzone, uncinato, brumale e nero liscio; per l'Umbria solo 15 comuni | chiedere le carte ad AFOR o alla Regione Umbria |
+| 8 | Nelle Marche la posizione dei boschi resta quella del 2007 | una carta regionale più recente, se esce |
+| 8 | Circa un terzo del bosco 2007 non è bosco in CORINE (boschi piccoli, arbusteti, zone miste): il tipo è stimato dal resto del comune | inventario forestale regionale |
+| 8 | Arbusteti, prati, vigneti e uliveti delle Marche hanno ancora una ripartizione tipica | stesso metodo del bosco |
+
+### Tipo di bosco nelle Marche (passo 8)
+
+- **Fonte:** [CORINE Land Cover 2018](https://image.discomap.eea.europa.eu/arcgis/rest/services/Corine/CLC2018_WM/MapServer/0) dell'Agenzia europea dell'ambiente (Copernicus). Il servizio ISPRA previsto all'inizio non risponde.
+- **Perché non sostituire la carta del 2007:** CORINE registra solo aree da 25 ettari in su. Usandola da sola il bosco medio per comune scende dal 23% al 15%, e 51 comuni che ne avevano più del 2% lo perdono del tutto.
+- **Metodo** (`MarcheForest.cs`, uguale per comuni e zone di 1 km): ogni punto di bosco della carta 2007 prende il tipo di CORINE in quel punto. Dove CORINE non ha bosco, prende la composizione dei boschi noti del comune, a cui si aggiungono 100 ettari con la ripartizione tipica (85% latifoglie, 8% conifere, 7% misti), così pochi ettari non decidono per tutto il comune.
 
 ### Zone tartufigene (passo 7)
 

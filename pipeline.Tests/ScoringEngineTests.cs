@@ -400,4 +400,41 @@ public class ScoringEngineTests
         Assert.Equal(30 + 21, agg.Rain, 0);
         Assert.True(agg.SourceShare[DataSource.Seasonal] > 0.6);
     }
+
+    [Fact]
+    public void BoscoMarche_TipoDaCorine_AltrimentiComposizioneDelComune()
+    {
+        var clc = new ClassRaster(0, 0, 1000, 1000, 50);
+        double[][] Box(double x0, double x1) => [[x0, 0, x1, 0, x1, 1000, x0, 1000, x0, 0]];
+        clc.FillRings(Box(0, 300), clc.Id("312", () => new Dictionary<string, double> { ["312"] = 1 }));
+        clc.FillRings(Box(300, 600), clc.Id("211", () => new Dictionary<string, double> { ["211"] = 1 }));
+        var f = new MarcheForest(clc);
+        f.Learn([("A", 100, 500), ("A", 450, 500), ("B", 450, 500)], 100); // A: 100 ha di conifere note; B: nessun tipo noto
+        var wood = new Dictionary<string, double> { [MarcheForest.Wood] = 1 };
+
+        Assert.Equal(1, f.Resolve("A", 100, 500, wood)["312"]);              // tipo letto nel punto
+        Assert.Equal(0.54, f.Resolve("A", 450, 500, wood)["312"], 3);        // bosco piccolo: metà nota, metà tipica
+        Assert.Equal(MarcheForest.Typical, f.Resolve("B", 450, 500, wood));  // comune senza dati
+        var field = new Dictionary<string, double> { ["211"] = 1 };
+        Assert.Same(field, f.Resolve("A", 100, 500, field));                 // ciò che non è bosco non cambia
+    }
+
+    [Fact]
+    public void BoscoMarche_PagineCorine_ContinuaFinoAllUltima()
+    {
+        static byte[] B(string s) => System.Text.Encoding.UTF8.GetBytes(s);
+        Assert.Equal((2, true), MarcheForest.PageInfo(B("{\"features\":[{},{}],\"exceededTransferLimit\":true}")));
+        Assert.Equal((1, false), MarcheForest.PageInfo(B("{\"features\":[{}]}")));
+        Assert.Throws<InvalidOperationException>(() => MarcheForest.PageInfo(B("{\"error\":{\"code\":500}}")));
+    }
+
+    [Fact]
+    public void BoscoMarche_NeiDatiNonRestaBoscoSenzaTipo()
+    {
+        var comuni = Json.Read<List<Comune>>(Files.ComuniFile);
+        var grid = Json.Read<GridFile>(Path.Combine(Files.StaticDir, "grid.json"));
+        Assert.DoesNotContain(comuni, c => c.LandCover?.ContainsKey(MarcheForest.Wood) == true);
+        Assert.DoesNotContain(grid.Cells, c => c.Lc?.ContainsKey(MarcheForest.Wood) == true);
+        Assert.All(comuni.Where(c => c.LandCover is not null), c => Assert.InRange(c.LandCover!.Values.Sum(), 0, 1.01));
+    }
 }
