@@ -486,7 +486,7 @@ function trapezoid(v: number, r: Species['altitude']): number {
 }
 
 /** Sezioni a tendina della scheda: quali sono aperte, ricordate tra una zona e l'altra. */
-const openSections: Record<string, boolean> = { dove: true, ...JSON.parse(localStorage.getItem('tartufomap.sections') ?? '{}') };
+const openSections: Record<string, boolean> = { dove: true, migliori: true, ...JSON.parse(localStorage.getItem('tartufomap.sections') ?? '{}') };
 
 /** Sezione a tendina: titolo sempre visibile con freccia, contenuto apribile. `info` = riassunto accanto al titolo. */
 function section(id: string, icon: string, title: string, info: string, html: string): string {
@@ -788,6 +788,7 @@ async function renderSheet(id: string) {
   const others = speciesMinis(d, sp, mKey);
   const hc = cls(h.score, 0.5, 0.25);
   const windows = weatherRows(m);
+  const best = bestZonesList(id, d.name);
 
   body.innerHTML = `
     <header class="sheet-head">
@@ -802,22 +803,23 @@ async function renderSheet(id: string) {
         ${m ? `<br><span class="rel-badge ${RELIABILITY[m.rel].cls}">affidabilità ${RELIABILITY[m.rel].label}</span>` : ''}
       </div>
     </section>
-    ${m ? `<h3>Perché</h3>
-    <ul class="why">
+    ${m ? '' : `<p class="muted">Fuori stagione in questo mese (stagione: ${sp.seasonMonths.map(x => monthName(x)).join(', ')}).</p>`}
+    ${reservedNote(id)}
+    ${best ? section('migliori', '📍', 'Zone migliori', 'quadrati da circa 1 km', best) : ''}
+    ${m ? section('zona', '⛰️', 'Territorio', 'quota, bosco, terreno', `<ul class="why">
       <li class="${hc}"><span class="ico">${ico(hc)}</span>
         <div><b>Habitat complessivo</b><br>quota adatta sul ${Math.round(h.altitude * 100)}% del territorio (ideale ${sp.altitude.optLo}–${sp.altitude.optHi} m)
         · ${h.known ? '<b class="known">zona tartufigena nota</b>' : 'zona non censita come tartufigena'}</div>
         <span class="pct">${Math.round(h.score * 100)}%</span></li>
       ${habitatRows(d, sp, h)}
-      ${windows}
-    </ul>` : `<p class="muted">Fuori stagione in questo mese (stagione: ${sp.seasonMonths.map(x => monthName(x)).join(', ')}).</p>`}
-    ${reservedNote(id)}
-    ${bestZonesHtml(id, d.name)}
-    <h3>Questo mese, per specie</h3>
-    <div class="minis">${others}</div>
-    <h3>Pioggia mensile <small class="muted">(cella meteo di circa 25 km)</small></h3>
-    ${rainChart(d, mKey)}
-    <p class="muted small"><b>Habitat ${esc(sp.name.toLowerCase())}:</b> ${esc(sp.hosts)}. Suolo: ${esc(sp.soil)}.</p>`;
+    </ul>
+    <p class="muted small"><b>Habitat ${esc(sp.name.toLowerCase())}:</b> ${esc(sp.hosts)}. Suolo: ${esc(sp.soil)}.</p>`) : ''}
+    ${section('meteo', '🌧️', 'Meteo', m ? `favorevole al ${Math.round(m.w * 100)}%` : 'pioggia mensile', `<p class="muted small">Dati della cella meteo di circa 25 km.</p>
+    ${m ? `<ul class="why">${windows}</ul>` : ''}
+    <h3>Pioggia mensile</h3>
+    ${rainChart(d, mKey)}`)}
+    ${section('specie', '🍄', 'Altre specie', monthLabel(mKey), `<p class="muted small">Punteggio del comune in questo mese. Tocca una specie per vederla sulla mappa.</p>
+    <div class="minis">${others}</div>`)}`;
   bindSheet(body);
 }
 
@@ -887,11 +889,17 @@ function habitatRows(d: ComuneDetail, sp: Species, h: ComuneDetail['species'][st
     <li class="${sc}"><span class="ico">${ico(sc)}</span><div><b>Terreno</b><br>${soil}</div><span class="pct">${pct(h.soil)}</span></li>`;
 }
 
-function bestZonesHtml(istat: string, name: string, current: number | null = null): string {
+/** Elenco cliccabile delle 5 zone migliori del comune (vuoto fuori stagione o senza griglia). */
+function bestZonesList(istat: string, name: string, current: number | null = null): string {
   const best = bestCellsOf(istat, 5);
   if (!best.length || !grid) return '';
-  return `<h3>Le zone migliori del comune</h3><ul class="zones">${best.map(b => `<li><button class="zone-btn${b.k === current ? ' current' : ''}" data-k="${b.k}">
+  return `<ul class="zones">${best.map(b => `<li><button class="zone-btn${b.k === current ? ' current' : ''}" data-k="${b.k}">
     <span>${esc(cellName(grid!, b.k, name))}</span><b style="--b:${scoreColor(b.v)};color:${scoreInk(b.v)}">${b.v}</b></button></li>`).join('')}</ul>`;
+}
+
+function bestZonesHtml(istat: string, name: string, current: number): string {
+  const list = bestZonesList(istat, name, current);
+  return list && `<h3>Le zone migliori del comune</h3>${list}`;
 }
 
 function showTab(tab: string) {

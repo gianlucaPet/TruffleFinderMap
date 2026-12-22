@@ -83,7 +83,7 @@ Un passo alla volta: si sviluppa, si prova, poi si passa al successivo.
 **Solo interfaccia**
 
 - [x] **1. Scheda della zona a tendine**: sezioni apribili con la freccia (Dove andare, Zona, Meteo, Comune, Altre specie). Le sezioni aperte vengono ricordate.
-- [ ] **2. Scheda del comune a tendine**: stesse sezioni e stesso stile.
+- [x] **2. Scheda del comune a tendine**: Zone migliori, Territorio, Meteo, Altre specie, con lo stesso stile. L'avviso sulle tartufaie tabellate resta sempre visibile.
 
 **Calendario e periodi** (dettagli e fonti sotto)
 
