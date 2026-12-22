@@ -1,4 +1,5 @@
 using TartufoMap.Pipeline;
+using TartufoMap.Pipeline.Geo;
 using TartufoMap.Pipeline.Model;
 using TartufoMap.Pipeline.Scoring;
 
@@ -276,8 +277,51 @@ public class ScoringEngineTests
     public void ZonaNota_SfumataAiConfini()
     {
         Assert.Equal(1.0, ScoringEngine.KnownFactor(1), 3);
-        Assert.Equal(0.75, ScoringEngine.KnownFactor(0), 3);
-        Assert.Equal(0.875, ScoringEngine.KnownFactor(0.5), 3);
+        Assert.Equal(0.9, ScoringEngine.KnownFactor(0), 3);
+        Assert.Equal(0.95, ScoringEngine.KnownFactor(0.5), 3);
+    }
+
+    private static readonly Paths Files = Paths.Discover(null);
+    private static readonly KnownAreasFile KnownAreas = Json.Read<KnownAreasFile>(Files.KnownAreasFile);
+
+    [Fact]
+    public void ZoneNote_TuttiIComuniEsistonoNellaLoroRegione()
+    {
+        var comuni = Json.Read<List<Comune>>(Files.ComuniFile);
+        Assert.Empty(ComuniPreparer.ApplyKnownAreas(KnownAreas, AllSpecies.Select(s => s.Id).ToArray(), comuni));
+
+        foreach (var o in KnownAreas.Official!)
+        {
+            Assert.Contains(AllSpecies, s => s.Id == o.Species);
+            Assert.Equal(o.Comuni.Length, o.Comuni.Distinct().Count());
+            // un nome, un solo comune: niente omonimi nella stessa regione
+            Assert.Equal(o.Comuni.Length, comuni.Count(c => c.KnownBy.GetValueOrDefault(o.Species)?.Any(x => x.Label == o.Label) == true));
+        }
+        Assert.Equal(81, KnownAreas.Official.Single(o => o is { Region: "Toscana", Species: "magnatum" }).Comuni.Length);
+        Assert.Equal(8, KnownAreas.Official.Single(o => o is { Region: "Toscana", Species: "borchii" }).Comuni.Length);
+        Assert.Equal(15, KnownAreas.Official.Single(o => o.Region == "Umbria").Comuni.Length);
+    }
+
+    [Fact]
+    public void ZoneNote_ListaAManoEFontiUfficialiSiSommano()
+    {
+        Comune C(string name, string region) => new() { Id = name + region, Name = name, Prov = "XX", Region = region };
+        var file = new KnownAreasFile(
+            new() { ["Uno"] = ["borchii"], ["Due"] = ["*"], ["Manca"] = ["borchii"] },
+            [new OfficialArea("Marche", "melanosporum", "carta", "", ["Uno", "Due", "Assente"], Vocation: true)]);
+        List<Comune> comuni = [C("Uno", "Marche"), C("Uno", "Umbria"), C("Due", "Marche"), C("Tre", "Marche")];
+
+        var missing = ComuniPreparer.ApplyKnownAreas(file, ["melanosporum", "borchii"], comuni);
+
+        Assert.Equal(["Assente (Marche)", "Manca"], missing);
+        Assert.Equal([new KnownSource("carta", true)], comuni[0].KnownBy["melanosporum"]);
+        Assert.Equal([new KnownSource(ComuniPreparer.TraditionalLabel)], comuni[0].KnownBy["borchii"]);
+        Assert.True(comuni[0].IsVocationOnly("melanosporum"));
+        Assert.False(comuni[0].IsVocationOnly("borchii"));
+        Assert.False(comuni[2].IsVocationOnly("melanosporum")); // carta e tradizione: la presenza è nota
+        Assert.False(comuni[1].IsKnownFor("melanosporum")); // omonimo di un'altra regione
+        Assert.True(comuni[2].IsKnownFor("melanosporum") && comuni[2].IsKnownFor("borchii"));
+        Assert.Empty(comuni[3].KnownSpecies);
     }
 
     [Fact]

@@ -50,11 +50,6 @@ public sealed class ComuniPreparer(OpenTopoDataClient elevationClient, Action<st
         log($"Richiedo la quota di {allPoints.Count} punti…");
         var elev = await elevationClient.ElevationAsync(allPoints);
 
-        var known = Json.Read<KnownAreasFile>(paths.KnownAreasFile).Areas;
-        var byName = features.ToLookup(f => Normalize(f.Comune.Name));
-        foreach (var name in known.Keys.Where(k => !byName.Contains(Normalize(k))))
-            log($"  ATTENZIONE: comune '{name}' di known_areas.json non trovato nei confini");
-
         // conserva bosco e terreno già calcolati (comandi landcover e soil)
         var previous = File.Exists(paths.ComuniFile)
             ? Json.Read<List<Comune>>(paths.ComuniFile).ToDictionary(c => c.Id)
@@ -70,7 +65,6 @@ public sealed class ComuniPreparer(OpenTopoDataClient elevationClient, Action<st
             {
                 Id = c.Id, Name = c.Name, Prov = c.Prov, Region = c.Region, Lat = c.Lat, Lon = c.Lon,
                 Elevations = e,
-                KnownSpecies = known.FirstOrDefault(k => Normalize(k.Key) == Normalize(c.Name)).Value ?? [],
                 LandCover = previous.GetValueOrDefault(c.Id)?.LandCover,
                 LandCoverSource = previous.GetValueOrDefault(c.Id)?.LandCoverSource,
                 Soil = previous.GetValueOrDefault(c.Id)?.Soil,
@@ -78,6 +72,7 @@ public sealed class ComuniPreparer(OpenTopoDataClient elevationClient, Action<st
             });
         }
 
+        RefreshKnownAreas(paths, comuni, log);
         Json.Write(paths.ComuniFile, comuni.OrderBy(c => c.Id).ToList());
         WriteMapGeoJson(paths.WebComuniGeoJson, features);
         log($"Scritti {paths.ComuniFile} e {paths.WebComuniGeoJson}");
@@ -101,13 +96,47 @@ public sealed class ComuniPreparer(OpenTopoDataClient elevationClient, Action<st
         return list;
     }
 
-    /// <summary>Riapplica known_areas.json senza rifare le quote.</summary>
-    public static void RefreshKnownAreas(Paths paths, List<Comune> comuni)
+    /// <summary>Fonte mostrata per i comuni della lista a mano.</summary>
+    public const string TraditionalLabel = "zona tradizionale di raccolta";
+
+    /// <summary>Applica known_areas.json senza rifare le quote.</summary>
+    public static void RefreshKnownAreas(Paths paths, List<Comune> comuni, Action<string> log)
     {
-        var known = Json.Read<KnownAreasFile>(paths.KnownAreasFile).Areas
-            .ToDictionary(k => Normalize(k.Key), k => k.Value);
-        foreach (var c in comuni)
-            c.KnownSpecies = known.GetValueOrDefault(Normalize(c.Name)) ?? [];
+        var file = Json.Read<KnownAreasFile>(paths.KnownAreasFile);
+        var ids = Json.Read<SpeciesFile>(paths.SpeciesFile).Species.Select(s => s.Id).ToArray();
+        foreach (var missing in ApplyKnownAreas(file, ids, comuni))
+            log($"  ATTENZIONE: comune '{missing}' di known_areas.json non trovato nei confini");
+    }
+
+    /// <summary>Unisce la lista a mano e le fonti ufficiali (nome cercato dentro la regione); restituisce i nomi non trovati.</summary>
+    public static List<string> ApplyKnownAreas(KnownAreasFile file, IReadOnlyCollection<string> speciesIds, List<Comune> comuni)
+    {
+        var missing = new List<string>();
+        foreach (var c in comuni) c.KnownBy = [];
+        void Add(Comune c, string species, KnownSource source)
+        {
+            if (!c.KnownBy.TryGetValue(species, out var sources)) c.KnownBy[species] = sources = [];
+            if (!sources.Contains(source)) sources.Add(source);
+        }
+
+        var inRegion = comuni.ToLookup(c => (c.Region, Normalize(c.Name)));
+        foreach (var o in file.Official ?? [])
+            foreach (var name in o.Comuni)
+            {
+                if (!inRegion.Contains((o.Region, Normalize(name)))) missing.Add($"{name} ({o.Region})");
+                foreach (var c in inRegion[(o.Region, Normalize(name))]) Add(c, o.Species, new KnownSource(o.Label, o.Vocation));
+            }
+
+        var byName = comuni.ToLookup(c => Normalize(c.Name));
+        foreach (var (name, species) in file.Areas)
+        {
+            if (!byName.Contains(Normalize(name))) missing.Add(name);
+            foreach (var c in byName[Normalize(name)])
+                foreach (var s in species.Contains("*") ? speciesIds : species) Add(c, s, new KnownSource(TraditionalLabel));
+        }
+
+        foreach (var c in comuni) c.KnownSpecies = speciesIds.Where(c.KnownBy.ContainsKey).ToArray();
+        return missing;
     }
 
     public static string Normalize(string s) =>

@@ -51,8 +51,11 @@ public static class ScoringEngine
     public static double CoverFactor(IReadOnlyDictionary<string, double>? lc, Species s) =>
         OpenGround * Usable(lc) + (1 - OpenGround) * Cover(lc, s);
 
-    /// <summary>Fattore "zona nota": 1 in zona tartufigena censita, 0,75 fuori; known = quota 0–1 di zona nota nei dintorni.</summary>
-    public static double KnownFactor(double known) => 0.75 + 0.25 * Math.Clamp(known, 0, 1);
+    /// <summary>
+    /// Fattore "zona nota": 1 in zona tartufigena nota, 0,90 fuori; known = quota 0–1 di zona nota nei dintorni.
+    /// Pesa poco perché elenchi e carte sono parziali: un comune che non c'è può comunque avere tartufi.
+    /// </summary>
+    public static double KnownFactor(double known) => 0.9 + 0.1 * Math.Clamp(known, 0, 1);
 
     /// <summary>Idoneità media del terreno oltre la quale il terreno conta come pienamente adatto.</summary>
     public const double FullSoilSuitability = 0.75;

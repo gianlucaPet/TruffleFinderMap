@@ -48,7 +48,16 @@ public sealed record LegalPeriod(string From, string To, string? Note = null);
 
 public sealed record SpeciesFile(List<Species> Species);
 
-public sealed record KnownAreasFile(Dictionary<string, string[]> Areas);
+/// <summary>Zone tartufigene note: lista a mano (Areas: comune → specie) più le fonti ufficiali, tutte parziali.</summary>
+public sealed record KnownAreasFile(Dictionary<string, string[]> Areas, List<OfficialArea>? Official = null);
+
+/// <summary>
+/// Elenco o carta regionale: i comuni della regione indicati per una specie. Label = fonte mostrata nella scheda.
+/// Vocation = la fonte dice che il terreno è adatto, non che il tartufo c'è.
+/// </summary>
+public sealed record OfficialArea(string Region, string Species, string Label, string Url, string[] Comuni, bool Vocation = false);
+
+public sealed record KnownSource(string Label, bool Vocation = false);
 
 public sealed class Comune
 {
@@ -62,6 +71,9 @@ public sealed class Comune
     public double[] Elevations { get; init; } = [];
     /// <summary>Specie con presenza nota (id oppure "*").</summary>
     public string[] KnownSpecies { get; set; } = [];
+    /// <summary>Per specie, da dove viene la zona nota. Ricalcolato a ogni avvio, non salvato in comuni.json.</summary>
+    [JsonIgnore]
+    public Dictionary<string, List<KnownSource>> KnownBy { get; set; } = [];
     /// <summary>Frazione di superficie per classe CORINE (es. "311" → 0.34). Null = non ancora calcolata.</summary>
     public Dictionary<string, double>? LandCover { get; set; }
     /// <summary>Carta da cui viene LandCover (es. "CLC 2018 Umbria").</summary>
@@ -69,6 +81,10 @@ public sealed class Comune
     /// <summary>Frazione di superficie per classe di terreno (calcareo, marnoso, …). Null = non calcolato.</summary>
     public Dictionary<string, double>? Soil { get; set; }
     public string? SoilSource { get; set; }
+
+    /// <summary>Indicato solo da carte di vocazione: terreno adatto, presenza non accertata.</summary>
+    public bool IsVocationOnly(string speciesId) =>
+        KnownBy.TryGetValue(speciesId, out var by) && by.All(x => x.Vocation);
 
     public bool IsKnownFor(string speciesId) =>
         KnownSpecies.Contains("*") || KnownSpecies.Contains(speciesId);

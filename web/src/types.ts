@@ -51,6 +51,8 @@ export interface ScoresFile {
   weather: Record<string, number[]>;
   rel: Record<string, string>;
   known: string[];
+  /** Tra i known, quelli indicati solo da una carta di vocazione. */
+  vocation?: string[];
   /** Finestra meteo decisiva della specie: pioggia (mm) per comune e mese, -1 fuori stagione. */
   key: { label: string; opt: number | null; labels?: (string | null)[]; opts?: (number | null)[]; periods: (string | null)[]; rain: Record<string, number[]> };
 }
@@ -60,6 +62,10 @@ export type Source = 'oss' | 'prev' | 'stag' | 'clim';
 export type Reliability = 'high' | 'medium' | 'low';
 
 export interface SpeciesDetail {
+  /** Da dove viene la zona nota (assente se non lo è, o con dati vecchi in cache). */
+  knownBy?: string[];
+  /** Indicato solo da una carta di vocazione: terreno adatto, presenza non accertata. */
+  vocation?: boolean;
   habitat: { score: number; altitude: number; cover: number; known: boolean; coverEstimated: boolean; soil: number; soilEstimated: boolean };
   months: Record<string, { s: number; w: number; rel: Reliability; win: WindowDetail[] }>;
 }

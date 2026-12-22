@@ -615,7 +615,7 @@ async function renderCellSheet(k: number) {
   const topo = topoFactor(sp, cd);
   const known = scores.known.includes(istat);
   const kShare = knownShare(grid, k, new Set(scores.known));
-  const kFactor = 0.75 + 0.25 * kShare;
+  const kFactor = 0.9 + 0.1 * kShare;
   // temperature: la scheda del comune è alla sua quota media, la zona alla sua (−0,65 °C ogni 100 m)
   const dT = Math.round((cd.e[1] - d.elev.mean) / 100) * -0.65;
   const hosts = lc ? Object.entries(sp.hostClasses).map(([c]) => [c, lc[c] ?? 0] as const).filter(([, f]) => f >= 0.02).sort((a, b) => b[1] - a[1]) : [];
@@ -647,8 +647,8 @@ async function renderCellSheet(k: number) {
     <ul class="why">${weatherRows(m)}</ul>` : ''}
     <h3>Pioggia mensile</h3>
     ${rainChart(d, mKey)}`)}
-    ${section('comune', '🏘️', `Comune di ${esc(d.name)}`, known ? 'zona nota' : '', `<p class="muted small">${d.prov} · ${d.region} · quota ${d.elev.min}–${d.elev.max} m</p>
-    <ul class="why">${row(kFactor >= 0.99 ? 'ok' : 'mid', 'Zona tartufigena', (known ? '<b class="known">comune con presenza nota di questa specie</b>' : 'comune non censito come tartufigeno per questa specie') + (kFactor >= 0.99 ? '' : kShare > 0 ? `: al confine con zone note, punteggio della zona ridotto del ${Math.round((1 - kFactor) * 100)}%` : ': punteggio ridotto del 25%'), kFactor)}</ul>
+    ${section('comune', '🏘️', `Comune di ${esc(d.name)}`, known ? knownBadge(istat) : '', `<p class="muted small">${d.prov} · ${d.region} · quota ${d.elev.min}–${d.elev.max} m</p>
+    <ul class="why">${row(kFactor >= 0.99 ? 'ok' : 'mid', 'Zona tartufigena', knownText(known, d.species[sp.id]) + (kFactor >= 0.99 ? '' : kShare > 0 ? `. ${known ? 'Vicino ci sono comuni che non sono negli elenchi' : 'È al confine con comuni che ci sono'}: punteggio della zona ridotto del ${Math.max(1, Math.round((1 - kFactor) * 100))}%` : '. Punteggio ridotto del 10%'), kFactor)}</ul>
     ${reservedNote(istat)}
     ${bestZonesHtml(istat, d.name, k)}`)}
     ${section('specie', '🍄', 'Altre specie', periodLabel(), `<p class="muted small">Punteggio del comune in questo periodo. Tocca una specie per vederla sulla mappa.</p>
@@ -751,7 +751,7 @@ function renderRanking() {
   $('#ranking').innerHTML = rows.length
     ? rows.map((r, i) => `<li data-id="${r.p.id}" tabindex="0">
         <span class="rank">${i + 1}</span>
-        <span class="name">${esc(r.p.name)} <small>${r.p.prov} · ${r.p.region}${scores!.known.includes(r.p.id) ? ' · <b class="known">zona nota</b>' : ''}</small>
+        <span class="name">${esc(r.p.name)} <small>${r.p.prov} · ${r.p.region}${scores!.known.includes(r.p.id) ? ` · <b class="known">${knownBadge(r.p.id)}</b>` : ''}</small>
           ${r.rain >= 0 ? `<small class="rain ${keyOpt && r.rain >= keyOpt ? 'good' : ''}">💧 ${r.rain} mm ${esc(period ?? '')}${keyOpt && r.rain >= keyOpt ? ' ✓' : ''}</small>` : ''}</span>
         <span class="score" style="--c:${scoreColor(r.v)};color:${scoreInk(r.v)}">${r.v > 0 ? r.v : '–'}</span>
         ${r.rel !== '-' ? `<span class="rel ${RELIABILITY[r.rel].cls}" title="affidabilità ${RELIABILITY[r.rel].label}">${RELIABILITY[r.rel].label}</span>` : ''}
@@ -908,7 +908,7 @@ async function renderSheet(id: string) {
     ${m ? section('zona', '⛰️', 'Territorio', 'quota, bosco, terreno', `<ul class="why">
       <li class="${hc}"><span class="ico">${ico(hc)}</span>
         <div><b>Habitat complessivo</b><br>quota adatta sul ${Math.round(h.altitude * 100)}% del territorio (ideale ${sp.altitude.optLo}–${sp.altitude.optHi} m)
-        · ${h.known ? '<b class="known">zona tartufigena nota</b>' : 'zona non censita come tartufigena'}</div>
+        · ${knownText(h.known, sd)}</div>
         <span class="pct">${Math.round(h.score * 100)}%</span></li>
       ${habitatRows(d, sp, h)}
     </ul>
@@ -920,6 +920,16 @@ async function renderSheet(id: string) {
     ${section('specie', '🍄', 'Altre specie', periodLabel(), `<p class="muted small">Punteggio del comune in questo periodo. Tocca una specie per vederla sulla mappa.</p>
     <div class="minis">${others}</div>`)}`;
   bindSheet(body);
+}
+
+const knownBadge = (istat: string) => (scores?.vocation?.includes(istat) ? 'terreno adatto' : 'zona nota');
+
+/** Zona tartufigena sì o no, con la fonte. */
+function knownText(known: boolean, s?: ComuneDetail['species'][string]): string {
+  const by = s?.knownBy?.length ? `, fonte: ${s.knownBy.map(esc).join('; ')}` : '';
+  return known
+    ? s?.vocation ? `<b class="known">terreno adatto</b> a questa specie, presenza non accertata${by}` : `<b class="known">zona tartufigena nota</b>${by}`
+    : 'non è negli elenchi delle zone tartufigene, che però sono parziali';
 }
 
 type MonthDetail = ComuneDetail['species'][string]['months'][string];

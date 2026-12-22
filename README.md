@@ -34,7 +34,7 @@ pipeline/ (.NET 10)  ── ogni notte ──►  web/public/data/*.json  ──
 
    Il meteo è calcolato su celle da 0,25° (circa 25 km); la climatologia su celle da 0,5°, poi allineata al punto della cella fine con i mesi osservati (temperatura per intero, pioggia per metà): i due punti possono stare a quote molto diverse. Le temperature di ogni comune e di ogni zona da 1 km vengono poi riportate alla loro quota (−0,65 °C ogni 100 m, fasce da 100 m). Tutto resta in cache in `pipeline/.cache`.
 6. **Punteggio** (`pipeline/Scoring/ScoringEngine.cs`): `punteggio = habitat × meteo`, poi ridotto dall'app secondo il periodo (vedi sotto).
-   - **Habitat** = quota adatta × (0,25 × terreno utilizzabile + 0,75 × bosco simbionte) × (0,4 + 0,6 × terreno adatto) × (0,75 + 0,25 × zona nota).
+   - **Habitat** = quota adatta × (0,25 × terreno utilizzabile + 0,75 × bosco simbionte) × (0,4 + 0,6 × terreno adatto) × (0,90 + 0,10 × zona nota).
      - Terreno utilizzabile = tutto tranne aree urbane, acque, spiagge, rocce nude e ghiacciai: lì l'habitat va a zero.
      - Il bosco è pieno quando le piante simbionti pesate coprono almeno il 35% della superficie (`hostClasses` in `species.json`; per bianco e nero liscio `fullCover` 20%, perché vivono in strisce di bosco lungo fossi e golene). "Colture con spazi naturali" (243) conta in parte: nella CORINE dell'Umbria lì dentro finiscono i boschetti.
      - Nelle zone da 1 km "zona nota" è la quota di celle in comuni noti entro circa 2 km, così il confine comunale non crea un gradino.
@@ -96,11 +96,32 @@ Un passo alla volta: si sviluppa, si prova, poi si passa al successivo.
 
 **Dati nuovi**
 
-- [ ] **7. Carte tartufigene regionali** al posto della lista `known_areas.json`.
+- [x] **7. Zone tartufigene da fonti ufficiali**: elenchi e carte regionali aggiunti alla lista a mano in `known_areas.json` (`official`), con la fonte nella scheda. Fuori elenco la riduzione scende dal 25% al 10%, perché le fonti sono parziali.
 - [ ] **8. Bosco delle Marche più recente**: CLC 2018 uniforme per le tre regioni, al posto della carta del 2007. Bloccato finché il servizio ISPRA (`sdi.isprambiente.it/geoserver/lc1/wfs`) non torna online.
 - [ ] **9. Meteo a circa 9 km** (ERA5-Land): costa circa 5 volte le chiamate Open-Meteo, quindi il primo scaricamento va distribuito su più giorni.
 - [ ] **10. Stazioni meteo vere, prima regione**: interfaccia comune, Open-Meteo come riserva e SIR Toscana.
 - [ ] **11. Stazioni meteo vere, Umbria e Marche**: Servizio Idrografico Umbria (open data) e SIRMIP/AMAP Marche.
+
+### Zone tartufigene (passo 7)
+
+Ricerca del 22/12/2026. Fonti usate:
+
+| Regione | Fonte | Specie | Comuni |
+|---|---|---|---|
+| Toscana | [L.R. 36/2023, allegato A](https://raccoltanormativa.consiglio.regione.toscana.it/class/download_doc.php?file_path=legge/2023/legge_2023_36_a1/legge_2023_36_a1_v1.pdf) | bianco | 81 |
+| Toscana | stesso allegato, litorale grossetano | bianchetto | 8 |
+| Umbria | [scheda regionale dei prodotti tradizionali](https://www.regione.umbria.it/documents/18/9035346/tartufon.pdf/561c1a71-1877-48e5-aa29-add3c2bcbe44) | nero pregiato | 15 |
+| Marche | [IPLA – Regione Marche, 2000](https://static.regione.marche.it/Portals/0/Agricoltura/foreste/cartografia/relazinventariomarche.doc), carta dell'attitudine, 1:250.000 | nero pregiato | 57 |
+
+- **Marche:** la carta è un'immagine senza coordinate dentro il documento. È stata allineata ai confini regionali (EPSG:32633, 114 m per pixel, scarto mediano circa 60 m) e sono stati presi i comuni con almeno un terzo del territorio in classe "buona" o "discreta". È vocazione del terreno, non presenza accertata: nel file ha `vocation`, e l'app scrive "terreno adatto" invece di "zona nota". Il documento non indica una licenza: nel progetto ci sono solo i nomi dei comuni ricavati.
+- **Lista a mano:** resta, perché copre zone che le fonti ufficiali non citano (es. bianchetto a San Miniato).
+- **Altre specie:** per scorzone, uncinato, brumale e nero liscio non abbiamo trovato elenchi o carte ufficiali.
+
+Carte che esistono ma non si possono usare:
+
+- Toscana: la mappatura regionale è riservata per legge (L.R. 36/2023, art. 2);
+- Umbria: le carte 1:25.000 delle ex comunità montane non sono più online; si possono chiedere ad AFOR o alla Regione;
+- Marche: della carta gemella del bianco si trova solo una figura piccola; l'originale si può chiedere ad AMAP.
 
 ### Periodi migliori per specie (passo 6)
 

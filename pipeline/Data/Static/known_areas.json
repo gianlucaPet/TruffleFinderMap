@@ -1,5 +1,58 @@
 {
-  "_note": "Comuni con presenza tartufigena NOTA e tradizionale (mostre-mercato, zone di raccolta riconosciute). Lista iniziale e parziale, da completare a mano o sostituire con le carte tartufigene regionali. Chiave = nome comune esattamente come nei confini ISTAT; valore = specie note (id di species.json) oppure [\"*\"] = tutte.",
+  "_note": "Comuni con presenza tartufigena NOTA e tradizionale (mostre-mercato, zone di raccolta riconosciute). Lista parziale, compilata a mano: si aggiunge alle fonti ufficiali in \"official\" (elenchi e carte regionali, anch'essi parziali). Chiave = nome comune esattamente come nei confini ISTAT; valore = specie note (id di species.json) oppure [\"*\"] = tutte.",
+  "official": [
+    {
+      "region": "Toscana", "species": "magnatum",
+      "label": "elenco ufficiale della Regione Toscana (L.R. 36/2023)",
+      "url": "https://raccoltanormativa.consiglio.regione.toscana.it/class/download_doc.php?file_path=legge/2023/legge_2023_36_a1/legge_2023_36_a1_v1.pdf",
+      "comuni": [
+        "Anghiari", "Asciano", "Badia Tedalda", "Barberino di Mugello", "Barberino Tavarnelle", "Bibbiena", "Bientina", "Borgo San Lorenzo",
+        "Buonconvento", "Calcinaia", "Capannoli", "Capannori", "Capolona", "Caprese Michelangelo", "Casciana Terme Lari", "Casole d'Elsa",
+        "Castel Focognano", "Castelfiorentino", "Castelfranco di Sotto", "Castellina in Chianti", "Castelnuovo Berardenga",
+        "Castiglione d'Orcia", "Cerreto Guidi", "Certaldo", "Cetona", "Chianciano Terme", "Chianni", "Chiusi", "Colle di Val d'Elsa",
+        "Crespina Lorenzana", "Empoli", "Firenzuola", "Fucecchio", "Gambassi Terme", "Lajatico", "Lucca", "Marradi", "Montaione",
+        "Montalcino", "Montecatini Val di Cecina", "Montelupo Fiorentino", "Montepulciano", "Monterchi", "Monteriggioni",
+        "Monteroni d'Arbia", "Montespertoli", "Montopoli in Val d'Arno", "Murlo", "Palaia", "Palazzuolo sul Senio", "Peccioli", "Pienza",
+        "Pieve Santo Stefano", "Poggibonsi", "Ponsacco", "Pontedera", "Poppi", "Porcari", "Radda in Chianti", "Radicofani", "Radicondoli",
+        "Rapolano Terme", "San Casciano dei Bagni", "San Gimignano", "San Miniato", "San Quirico d'Orcia", "Sansepolcro",
+        "Santa Croce sull'Arno", "Santa Maria a Monte", "Sarteano", "Scarperia e San Piero", "Sestino", "Siena", "Sinalunga", "Sovicille",
+        "Terricciola", "Torrita di Siena", "Trequanda", "Vicchio", "Vinci", "Volterra"
+      ]
+    },
+    {
+      "region": "Toscana", "species": "borchii",
+      "label": "elenco ufficiale della Regione Toscana (L.R. 36/2023)",
+      "url": "https://raccoltanormativa.consiglio.regione.toscana.it/class/download_doc.php?file_path=legge/2023/legge_2023_36_a1/legge_2023_36_a1_v1.pdf",
+      "comuni": [
+        "Capalbio", "Castiglione della Pescaia", "Follonica", "Grosseto", "Magliano in Toscana", "Monte Argentario", "Orbetello", "Scarlino"
+      ]
+    },
+    {
+      "region": "Umbria", "species": "melanosporum",
+      "label": "zona di produzione tradizionale secondo la Regione Umbria",
+      "url": "https://www.regione.umbria.it/documents/18/9035346/tartufon.pdf/561c1a71-1877-48e5-aa29-add3c2bcbe44",
+      "comuni": [
+        "Campello sul Clitunno", "Cascia", "Castel Ritaldi", "Cerreto di Spoleto", "Giano dell'Umbria", "Monteleone di Spoleto", "Norcia",
+        "Poggiodomo", "Preci", "Sant'Anatolia di Narco", "Scheggino", "Sellano", "Spoleto", "Stroncone", "Vallo di Nera"
+      ]
+    },
+    {
+      "region": "Marche", "species": "melanosporum",
+      "label": "carta della Regione Marche (IPLA, 2000)",
+      "vocation": true,
+      "url": "https://static.regione.marche.it/Portals/0/Agricoltura/foreste/cartografia/relazinventariomarche.doc",
+      "_note": "Comuni con almeno un terzo del territorio in classe buona o discreta nella carta dell'attitudine alla produzione del nero pregiato (1:250.000): vocazione, non presenza accertata.",
+      "comuni": [
+        "Acqualagna", "Amandola", "Apiro", "Ascoli Piceno", "Cagli", "Caldarola", "Camerino", "Camporotondo di Fiastrone", "Cantiano",
+        "Castelraimondo", "Cessapalombo", "Colli al Metauro", "Colmurano", "Comunanza", "Esanatoglia", "Fabriano", "Fermignano", "Fiastra",
+        "Fiuminata", "Folignano", "Force", "Fossombrone", "Frontone", "Gabicce Mare", "Gagliole", "Genga", "Gualdo", "Matelica",
+        "Mombaroccio", "Monte San Martino", "Montefalcone Appennino", "Montefortino", "Muccia", "Palmiano", "Penna San Giovanni", "Pergola",
+        "Pieve Torina", "Piobbico", "Pioraco", "Poggio San Vicino", "Ripe San Ginesio", "Roccafluvione", "San Ginesio",
+        "San Severino Marche", "Sant'Angelo in Pontano", "Sarnano", "Sassoferrato", "Sefro", "Serra San Quirico", "Serra Sant'Abbondio",
+        "Serrapetrona", "Serravalle di Chienti", "Smerillo", "Urbania", "Valfornace", "Venarotta", "Visso"
+      ]
+    }
+  ],
   "areas": {
     "Acqualagna": ["*"],
     "Sant'Angelo in Vado": ["magnatum", "melanosporum", "aestivum", "uncinatum", "borchii"],

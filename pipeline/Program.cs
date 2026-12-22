@@ -53,7 +53,7 @@ switch (command)
         }
 
         var comuni = Json.Read<List<Comune>>(paths.ComuniFile);
-        ComuniPreparer.RefreshKnownAreas(paths, comuni);
+        ComuniPreparer.RefreshKnownAreas(paths, comuni, Log);
         var species = Json.Read<SpeciesFile>(paths.SpeciesFile).Species;
 
         const int monthsBack = 12, monthsAhead = 6;

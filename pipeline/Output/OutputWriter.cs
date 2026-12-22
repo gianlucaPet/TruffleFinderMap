@@ -74,6 +74,8 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
                 details[c.Id][s.Id] = new
                 {
                     habitat = hab,
+                    knownBy = c.KnownBy.GetValueOrDefault(s.Id)?.Select(x => x.Label),
+                    vocation = c.IsVocationOnly(s.Id) ? true : (bool?)null,
                     months = results
                         .Select((r, i) => (r, key: monthKeys[i]))
                         .Where(x => x.r.InSeason)
@@ -101,6 +103,7 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
                 weather = weatherScores,
                 rel,
                 known,
+                vocation = comuni.Where(c => c.IsVocationOnly(s.Id)).Select(c => c.Id),
                 key = new
                 {
                     label = mainWin.Label,
@@ -169,6 +172,7 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
                 "Quote: EU-DEM 25 m (Copernicus) via OpenTopoData",
                 "Uso del suolo: Regione Toscana (Uso e Copertura del Suolo 2019, Geoscopio), Regione Umbria (CORINE Land Cover 2018), Regione Marche (Carta Uso del Suolo 2007) – CC BY 4.0 / Copernicus",
                 "Terreno: Regione Toscana (DB Pedologico), Regione Umbria (Carta geologica), Regione Marche (Carta geologica 1:10.000) – CC BY 4.0",
+                "Zone tartufigene: Regione Toscana (L.R. 36/2023, allegato A), Regione Umbria (scheda dei prodotti tradizionali), IPLA – Regione Marche (carta del nero pregiato, 2000), più una lista di zone tradizionali compilata a mano",
                 "Mappa satellitare: Esri World Imagery",
             },
         });
