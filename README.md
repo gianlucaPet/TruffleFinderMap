@@ -32,7 +32,7 @@ pipeline/ (.NET 10)  ── ogni notte ──►  web/public/data/*.json  ──
    - previsione stagionale ECMWF SEAS5, circa 6 mesi, come anomalie mensili;
    - climatologia 2017–2024, scaricata una sola volta.
 
-   In Toscana e nei comuni vicini al confine la **pioggia passata** è quella misurata dai pluviometri (vedi passo 10).
+   La **pioggia passata** è quella misurata dai pluviometri regionali (vedi passi 10 e 11); Open-Meteo resta dove mancano misure valide.
 
    Il meteo è calcolato su celle da 0,25° (circa 25 km); la climatologia su celle da 0,5°, poi allineata al punto della cella fine con i mesi osservati (temperatura per intero, pioggia per metà): i due punti possono stare a quote molto diverse. Le temperature di ogni comune e di ogni zona da 1 km vengono poi riportate alla loro quota (−0,65 °C ogni 100 m, fasce da 100 m). Tutto resta in cache in `pipeline/.cache`.
 6. **Punteggio** (`pipeline/Scoring/ScoringEngine.cs`): `punteggio = habitat × meteo`, poi ridotto dall'app secondo il periodo (vedi sotto).
@@ -102,7 +102,7 @@ Un passo alla volta: si sviluppa, si prova, poi si passa al successivo.
 - [x] **8. Tipo di bosco nelle Marche**: la carta del 2007 dice dove c'è bosco, CORINE Land Cover 2018 dice se è di latifoglie, conifere o misto. Prima il tipo era presunto uguale ovunque.
 - [ ] **9. Meteo a circa 9 km** (ERA5-Land): costa circa 5 volte le chiamate Open-Meteo, quindi il primo scaricamento va distribuito su più giorni.
 - [x] **10. Pioggia misurata, Toscana**: 387 pluviometri del Servizio Idrologico regionale al posto della pioggia stimata; temperature e previsioni restano di Open-Meteo, che fa anche da riserva.
-- [ ] **11. Pioggia misurata, Umbria e Marche**: stessa interfaccia (`IRainStationSource`). Umbria: storico open data della Regione (CC BY) più Meteo-Hub per i giorni recenti. Marche: Meteo-Hub ogni giorno senza registrazione (ultimi 10 giorni circa); lo storico richiede una registrazione.
+- [x] **11. Pioggia misurata, Umbria e Marche**: circa 260 pluviometri, storico ufficiale nel repo, raccolta automatica ogni notte e pioggia di oggi in diretta nella scheda.
 
 ### Da migliorare
 
@@ -122,14 +122,23 @@ Cose che funzionano ma non convincono del tutto, messe da parte per dopo.
 | 8 | Arbusteti, prati, vigneti e uliveti delle Marche hanno ancora una ripartizione tipica | stesso metodo del bosco |
 | 10 | Le temperature restano stimate dai modelli, anche in Toscana | il SIR pubblica anche minime e massime di circa 250 stazioni |
 | 10 | Un solo valore di pioggia per comune: nei comuni grandi (es. Grosseto) le zone lontane dal centro possono essere diverse | calcolarla per gruppi di zone |
-| 10 | Al confine toscano la pioggia passa da misurata a stimata e il punteggio può fare un gradino | si risolve con il passo 11 |
+| 11 | Le stazioni delle Marche che non sono su Meteo-Hub (circa 50 su 163) si fermano al 21/12/2026 | aggiungere ogni anno il nuovo annale o un'estrazione da SIRMIP |
+| 11 | GitHub sospende gli avvii notturni dopo 60 giorni senza modifiche al repo: oltre 10 giorni di fermo i dati di Umbria e Marche si perdono | riattivare il workflow quando arriva l'email di GitHub, o renderlo automatico |
+| 11 | Umbria: mancano i giorni 1–13 dicembre 2026, e a gennaio il file ufficiale riparte dall'anno nuovo | a inizio anno aggiornare `umbria.json` dallo storico regionale |
+| 11 | La LPRM delle Marche e la CC BY-SA della Toscana potrebbero non essere compatibili nei 17 comuni che usano entrambe | chiedere alla Protezione Civile delle Marche |
+| 11 | Alcuni comuni dipendono quasi da un solo pluviometro (es. Attigliano, 93%) | dare meno peso alla singola stazione |
+| 11 | 23 stazioni umbre hanno coordinate diverse tra open data e Meteo-Hub, fino a 1,7 km | verificare le posizioni |
+| 11 | In Umbria l'errore sulla pioggia del mese è più alto (25%): meno stazioni e più distanti | verificare i pluviometri sospetti |
+| 11 | Marche: medie storiche ancora da Open-Meteo, lo storico misurato parte dal 2024 | convertire anche gli annali 2017–2023 |
+| 11 | La pioggia in diretta non c'è in Toscana | cercare una fonte aperta in tempo reale |
+| 11 | Una stazione presente sia nella rete umbra sia in quella marchigiana pesa doppio nella media | riconoscere i doppioni tra reti |
 | 10 | Le soglie di pioggia delle specie non sono state riviste con i dati misurati | confronto con i ritrovamenti |
 
 ### Pioggia misurata (passo 10)
 
 - **Fonte:** [Stazioni meteo-idrologiche](https://www.sir.toscana.it/archivio/dati.php?D=json_stations), Settore Idrologico e Geologico Regionale (SIR) – Regione Toscana, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.it). Pioggia dalle 0 alle 24, aggiornata a ieri. La licenza chiede di citare la fonte, dire che i dati sono stati rielaborati e distribuire i risultati con la stessa licenza: vale per i file in `web/public/data` che ne derivano.
 - **Metodo** (`RainStations.cs`): la pioggia di ogni giorno in un comune è la media delle 5 stazioni più vicine al suo centro (entro 25 km), pesata con 1/(distanza² + 4). Serve almeno una stazione entro 12 km, altrimenti resta Open-Meteo. Anche le medie storiche di pioggia (2017–2024) vengono dalle stazioni.
-- **Strumenti guasti:** ogni stazione è confrontata con le 6 più vicine e con il suo rapporto abituale con loro; i giorni e i mesi incompatibili si scartano.
+- **Strumenti guasti:** ogni stazione è confrontata con le 6 più vicine e con il suo rapporto abituale con loro; i giorni e i mesi incompatibili si scartano. Un controllo a parte sugli ultimi 10 e 30 giorni esclude subito chi si è fermato nel mese in corso.
 - **Etichette:** la scheda scrive "pioggia misurata" solo se le stazioni coprono almeno l'80% dei giorni del periodo, "in parte misurata" sotto, altrimenti "stima da modelli meteo".
 - **Scaricamento:** una richiesta al secondo. Tutte le stazioni una volta al giorno (15–30 minuti), al massimo 45 minuti per avvio. Se il servizio non risponde si usa la cache, e in mancanza Open-Meteo.
 
@@ -139,6 +148,28 @@ Prova su 386 stazioni, aprile 2025 – novembre 2026: ognuna stimata senza usare
 |---|---|---|
 | Pioggia del mese | 36% | 16% |
 | Giorni di fila senza pioggia | 3,1 | 1,2 |
+
+### Umbria e Marche: raccolta giornaliera (passo 11)
+
+Queste reti non offrono lo storico a ogni richiesta, quindi l'app se lo costruisce (`RainArchive.cs`):
+
+1. **Storico ufficiale** nel repo, `pipeline/Data/Static/pioggia/`: Umbria dal 2017 (open data regionali), Marche dal 2024 (annali idrologici 2024–2025 e SIRMIP on-line 2026).
+2. **Ogni notte** si leggono da [Meteo-Hub](https://meteohub.agenziaitaliameteo.it) gli ultimi 8 giorni. Senza registrazione se ne vedono solo 10: se la raccolta si ferma più a lungo resta un buco.
+3. Per l'Umbria si legge anche il file ufficiale dell'anno in corso, che corregge i valori di Meteo-Hub.
+4. L'archivio completo si pubblica con il sito, in `data/misure/`: se la cache di GitHub va persa si riparte da lì. Se quella copia non si legge la pubblicazione si ferma, per non sovrascriverla con una più povera.
+
+Meteo-Hub dà la pioggia a intervalli di 1–15 minuti, con l'ora UTC di fine intervallo; il giorno degli annali è 0–24 in ora solare. Con questa conversione i totali coincidono con SIRMIP (scarto medio 0,003 mm su 364 giorni).
+
+**In diretta:** quando la sezione Meteo della scheda è aperta l'app chiede a Meteo-Hub la pioggia di oggi e delle ultime 24 ore delle stazioni vicine, saltando quelle guaste (`web/src/live.ts`). È solo informativa, non cambia il punteggio.
+
+**Licenze:** Umbria e Meteo-Hub CC BY 4.0. Marche: [LPRM](http://app.protezionecivile.marche.it/volowebplus/lprm.php), che chiede di citare la Protezione Civile, di comunicarle l'uso dei dati, e di distribuire le opere derivate con una licenza compatibile.
+
+Prova da aprile 2025 a novembre 2026, ogni stazione stimata senza usare i suoi dati:
+
+| Scarto dalla pioggia misurata | Umbria | Marche |
+|---|---|---|
+| Pioggia del mese: Open-Meteo → stazioni vicine | 39% → 25% | 32% → 18% |
+| Giorni di fila senza pioggia: Open-Meteo → stazioni vicine | 3,2 → 1,7 | 2,8 → 1,1 |
 
 ### Tipo di bosco nelle Marche (passo 8)
 

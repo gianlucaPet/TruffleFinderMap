@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import { bindChartTips, rainChart } from './chart';
 import { cellBounds, cellName, cellScore, cellsGeoJson, loadCellDetails, loadGrid, loadGridSpecies, type GridMeta, type GridSpecies, knownShare, usable } from './grid';
+import { fetchLiveRain } from './live';
 import { computeMicro, MICRO_WANTS } from './microhabitat';
 import { curveStep, PART_LABEL, partOf, partRange, seasonStatus, withCurve, type Part, type SeasonStatus } from './season';
 import { addFind, addReserved, deleteFind, deleteReserved, exportAll, findsGeoJson, importAll, loadFinds, loadReserved, parseReserved, reservedGeoJson } from './finds';
@@ -654,7 +655,7 @@ async function renderCellSheet(k: number) {
     </ul>
     <p class="muted small"><b>Habitat ${esc(sp.name.toLowerCase())}:</b> ${esc(sp.hosts)}. Suolo: ${esc(sp.soil)}.</p>
     <p class="muted small">Coordinate centro zona: ${lat.toFixed(5)}, ${lon.toFixed(5)}</p>`) : ''}
-    ${section('meteo', '🌧️', 'Meteo', inSeason ? `favorevole al ${w}%` : 'pioggia mensile', `${weatherOrigin(d)}${inSeason ? `
+    ${section('meteo', '🌧️', 'Meteo', inSeason ? `favorevole al ${w}%` : 'pioggia mensile', `${liveLine(istat, d)}${weatherOrigin(d)}${inSeason ? `
     ${Math.abs(dT) >= 0.6 ? `<p class="muted small">Le temperature qui sotto sono alla quota media del comune (${d.elev.mean} m); questa zona (${cd.e[1]} m) è circa ${Math.abs(dT).toFixed(1).replace('.', ',')} °C più ${dT < 0 ? 'fresca' : 'calda'}, e il punteggio meteo ne tiene conto.</p>` : ''}
     <ul class="why">${weatherRows(m)}</ul>` : ''}
     <h3>Pioggia mensile</h3>
@@ -925,7 +926,7 @@ async function renderSheet(id: string) {
       ${habitatRows(d, sp, h)}
     </ul>
     <p class="muted small"><b>Habitat ${esc(sp.name.toLowerCase())}:</b> ${esc(sp.hosts)}. Suolo: ${esc(sp.soil)}.</p>`) : ''}
-    ${section('meteo', '🌧️', 'Meteo', m ? `favorevole al ${Math.round(m.w * 100)}%` : 'pioggia mensile', `${weatherOrigin(d)}
+    ${section('meteo', '🌧️', 'Meteo', m ? `favorevole al ${Math.round(m.w * 100)}%` : 'pioggia mensile', `${liveLine(id, d)}${weatherOrigin(d)}
     ${m ? `<ul class="why">${windows}</ul>` : ''}
     <h3>Pioggia mensile</h3>
     ${rainChart(d, mKey)}`)}
@@ -945,6 +946,26 @@ function knownText(known: boolean, s?: ComuneDetail['species'][string]): string 
 }
 
 type MonthDetail = ComuneDetail['species'][string]['months'][string];
+
+/** Riga della pioggia di oggi: si riempie dopo, dalle stazioni in diretta (Umbria, Marche e comuni toscani vicini). */
+function liveLine(istat: string, d: ComuneDetail): string {
+  return /Umbria|Marche/.test(d.rainStations?.by ?? '') ? `<p class="live" data-live="${istat}" data-lat="${d.lat}" data-lon="${d.lon}">Leggo le stazioni in diretta…</p>` : '';
+}
+
+const mm = (v: number) => `${v.toFixed(1).replace('.', ',')} mm`;
+
+async function fillLive(p: HTMLElement) {
+  p.dataset.asked = '1';
+  try {
+    const r = await fetchLiveRain(p.dataset.live!, Number(p.dataset.lat), Number(p.dataset.lon), meta.badGauges);
+    if (!r) { p.textContent = 'Pioggia in diretta: nessuna stazione attiva entro 12 km.'; return; }
+    const old = r.at.toDateString() !== new Date().toDateString();
+    p.innerHTML = `<span class="live-dot" aria-hidden="true"></span><b>In diretta</b> · oggi <b>${mm(r.today)}</b> · ultime 24 ore <b>${mm(r.last24)}</b>
+      <small>fino alle ${r.at.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}${old ? ' di ieri' : ''}, ${r.n > 1 ? `${r.n} stazioni, la più vicina` : 'stazione'} ${esc(r.name)} a ${r.km.toFixed(1).replace('.', ',')} km</small>`;
+  } catch {
+    p.textContent = 'Pioggia in diretta non disponibile ora.';
+  }
+}
 
 /** Una riga che dice se la pioggia passata è misurata o stimata. */
 function weatherOrigin(d: ComuneDetail): string {
@@ -980,8 +1001,11 @@ function speciesMinis(d: ComuneDetail, sp: Species, mKey: string): string {
 }
 
 function bindSheet(body: HTMLElement) {
+  // la pioggia in diretta si scarica solo se la sezione è aperta
+  const loadLive = () => body.querySelectorAll<HTMLElement>('details[open] [data-live]:not([data-asked])').forEach(fillLive);
   body.querySelectorAll<HTMLDetailsElement>('details.sec').forEach(s => s.addEventListener('toggle', () => {
     openSections[s.dataset.sec!] = s.open;
+    loadLive();
     localStorage.setItem('tartufomap.sections', JSON.stringify(openSections));
   }));
   body.querySelectorAll<HTMLButtonElement>('.zone-btn').forEach(b =>
@@ -989,6 +1013,7 @@ function bindSheet(body: HTMLElement) {
   body.querySelectorAll<HTMLButtonElement>('.mini').forEach(b =>
     b.addEventListener('click', () => { state.species = b.dataset.sp!; refresh(); }));
   bindChartTips(body);
+  loadLive();
 }
 
 /** Righe "Bosco" e "Terreno" del Perché, con le percentuali reali del comune. */
@@ -1069,7 +1094,7 @@ function renderInfo() {
     ${s.look ? `<p><b>👃 Come riconoscerlo:</b> ${esc(s.look)}</p>` : ''}
     ${s.tips ? `<p><b>💡 Consigli:</b> ${esc(s.tips)}</p>` : ''}
     <p><b>Cosa guarda il punteggio:</b></p><ul>${s.windows.map(w => `<li>${esc(w.label)}${w.months ? ` <small class="muted">per la raccolta ${monthName(w.months[0])}–${monthName(w.months[w.months.length - 1])}</small>` : ''}</li>`).join('')}</ul></details>`).join('');
-  $('#sources').innerHTML = meta.sources.map(s => `<li>${esc(s).replace(/https:\/\/[^\s)]+/g, u => `<a href="${u}" target="_blank" rel="noopener">licenza</a>`)}</li>`).join('');
+  $('#sources').innerHTML = meta.sources.map(s => `<li>${esc(s).replace(/https?:\/\/[^\s),]+/g, u => `<a href="${u}" target="_blank" rel="noopener">licenza</a>`)}</li>`).join('');
 }
 
 /** Avviso nella scheda se nel comune ci sono tartufaie tabellate segnate. */

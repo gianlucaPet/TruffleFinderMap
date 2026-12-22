@@ -169,6 +169,8 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
             habitatEstimated = comuni.All(c => c.LandCover is null),
             soilEstimated = comuni.All(c => c.Soil is null),
             openMeteoUnits = Math.Round(unitsUsed),
+            // pluviometri che ora non sono affidabili: la pioggia in diretta li salta
+            badGauges = weather.BadGauges,
             sources = (string[])
             [
                 "Meteo: Open-Meteo (ERA5/ECMWF IFS, previsioni 16 gg, stagionale ECMWF SEAS5) – CC BY 4.0",

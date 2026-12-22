@@ -75,7 +75,7 @@ public sealed record MeasuredRain(DateOnly Start, double?[] Rain, int Stations, 
 /// Pluviometri delle reti regionali: li scarica un po' per volta, tiene le serie in cache, scarta i mesi con lo strumento
 /// guasto e stima la pioggia di un punto dalle stazioni vicine. Se una rete non risponde si va avanti con la cache.
 /// </summary>
-public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Paths paths, Action<string> log, TimeSpan? pause = null)
+public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Paths paths, Action<string> log, TimeSpan? pause = null, IReadOnlyList<RainArchiveNetwork>? archives = null)
 {
     /// <summary>Oltre questa distanza dalla stazione più vicina la pioggia resta quella di Open-Meteo.</summary>
     public const double MaxNearestKm = 12;
@@ -92,7 +92,12 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
     private sealed record Loaded(RainStation Station, double?[] Rain, string Label);
 
     private List<Loaded> _all = [];
+    private readonly HashSet<Loaded> _suspect = [];
     public int Count => _all.Count;
+    /// <summary>Stazioni che ora segnano valori incompatibili con le vicine: l'app non le usa per la pioggia in diretta.</summary>
+    public IReadOnlyList<string> Suspects => _suspect.Select(s => RainArchiveNetwork.Norm(s.Station.Name)).Distinct().Order().ToList();
+    /// <summary>Reti con almeno una stazione caricata.</summary>
+    public IReadOnlySet<string> Labels => _all.Select(s => s.Label).ToHashSet();
 
     private async Task<List<RainStation>> StationListAsync(IRainStationSource src, int year)
     {
@@ -116,6 +121,12 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
 
     public async Task LoadAsync(DateOnly today)
     {
+        foreach (var net in archives ?? [])
+        {
+            var a = await net.LoadAsync(paths, today, log);
+            var before = Enumerable.Repeat((double?)null, Math.Max(0, a.Start.DayNumber - FirstDay.DayNumber)).ToArray();
+            _all.AddRange(a.Stations.Where(s => s.Rain.Count > 0).Select(s => new Loaded(new RainStation(s.Id, s.Name, s.Lat, s.Lon), [.. before, .. s.Rain], net.Label)));
+        }
         foreach (var src in sources)
         {
             var dir = Path.Combine(paths.CacheDir, "stations", src.Key);
@@ -177,8 +188,8 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
             if (due.Count > 0) log($"  aggiornati {done} su {due.Count}");
             _all.AddRange(stations.Where(s => caches.TryGetValue(s.Id, out var c) && c.Rain.Count > 0).Select(s => new Loaded(s, [.. caches[s.Id].Rain], src.Label)));
         }
-        int spikes = DropSpikes(), bad = DropBrokenMonths();
-        if (_all.Count > 0) log($"Pluviometri: {_all.Count} stazioni, {spikes} giorni e {bad} mesi scartati perché incompatibili con le stazioni vicine");
+        int spikes = DropSpikes(), bad = DropBroken();
+        if (_all.Count > 0) log($"Pluviometri: {_all.Count} stazioni, {spikes} giorni e {bad} mesi scartati perché incompatibili con le stazioni vicine; {_suspect.Count} stazioni escluse ora");
     }
 
     /// <summary>Per le prove: serie già pronte (dal FirstDay).</summary>
@@ -186,7 +197,7 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
     {
         _all = data.Select(d => new Loaded(d.Station, d.Rain, label)).ToList();
         DropSpikes();
-        DropBrokenMonths();
+        DropBroken();
     }
 
     public static double Km(double lat1, double lon1, double lat2, double lon2) =>
@@ -216,6 +227,49 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
         return found.Count;
     }
 
+    /// <summary>Prima gli ultimi giorni (che si giudicano sui valori originali), poi i mesi interi.</summary>
+    private int DropBroken()
+    {
+        _suspect.Clear();
+        if (_all.Count == 0) return 0;
+        var original = _all.ToDictionary(s => s, s => (double?[])s.Rain.Clone());
+        var near = _all.ToDictionary(s => s, Nearest6);
+        int n = DropBrokenMonths(near, out var brokenLately);
+        DropRecent(original, near, brokenLately);
+        return n;
+    }
+
+    /// <summary>
+    /// Ultimi 30 e ultimi 10 giorni, sui soli giorni in cui ci sono sia la stazione sia la vicina: il controllo per mesi non vede quello in corso.
+    /// Si toglie chi segna meno di un decimo delle vicine. Chi era già guasto rientra solo quando torna d'accordo con loro.
+    /// </summary>
+    private void DropRecent(Dictionary<Loaded, double?[]> original, Dictionary<Loaded, List<Loaded>> near, HashSet<Loaded> brokenLately)
+    {
+        int end = _all.Max(s => s.Rain.Length);
+        foreach (var s in _all)
+        {
+            (double Own, double Around)? Compare(int days)
+            {
+                var pairs = new List<(double Own, double Around)>();
+                foreach (var x in near[s].Where(x => !brokenLately.Contains(x)))
+                {
+                    double own = 0, around = 0; int n = 0;
+                    for (int i = Math.Max(0, end - days); i < Math.Min(original[s].Length, original[x].Length); i++)
+                        if (original[s][i] is { } a && original[x][i] is { } b) { own += a; around += b; n++; }
+                    if (n >= Math.Min(8, days * 0.8)) pairs.Add((own, around));
+                }
+                return pairs.Count < 3 ? null : pairs.OrderBy(p => p.Around).ElementAt(pairs.Count / 2);
+            }
+            int drop = 0;
+            foreach (var days in new[] { 10, 30 })
+                if (Compare(days) is { Around: >= 10 } c && c.Own < 0.1 * c.Around) drop = days;
+            if (brokenLately.Contains(s) && !(Compare(30) is { Around: >= 10 } r && r.Own / r.Around is >= 0.6 and <= 1.7)) drop = 30;
+            if (drop == 0) continue;
+            _suspect.Add(s);
+            for (int i = Math.Max(0, end - drop); i < s.Rain.Length; i++) s.Rain[i] = null;
+        }
+    }
+
     /// <summary>
     /// Un pluviometro intasato segna troppo poco (anche zero) mentre piove, uno guasto segna troppo. Ogni stazione si confronta con la
     /// mediana delle 6 più vicine. Si tolgono:
@@ -223,11 +277,11 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
     /// - gli anni in cui segna meno della metà delle vicine;
     /// - i periodi di 5 mesi in cui si allontana dal suo rapporto abituale con le vicine (sotto il 60% o oltre il 170%): il confronto
     ///   con se stessa evita di scartare chi è sempre più piovoso o più asciutto perché sta in alto o sulla costa.
+    /// - le coppie di mesi molto piovosi in cui segna meno del 40% del suo solito;
     /// Due passaggi: nel secondo le vicine contano senza i mesi già scartati, così una stazione buona non paga per quelle guaste.
     /// </summary>
-    private int DropBrokenMonths()
+    private int DropBrokenMonths(Dictionary<Loaded, List<Loaded>> near, out HashSet<Loaded> brokenLately)
     {
-        if (_all.Count == 0) return 0;
         int len = _all.Max(s => s.Rain.Length);
         var months = Enumerable.Range(0, len).GroupBy(i => { var d = FirstDay.AddDays(i); return d.Year * 12 + d.Month - 1; })
             .Select(g => (From: g.First(), Count: g.Count())).ToList();
@@ -240,7 +294,6 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
         static double Median(List<double> v) { v.Sort(); return v[v.Count / 2]; }
 
         var totals = _all.ToDictionary(s => s, s => months.Select(m => Total(s.Rain, m)).ToArray());
-        var near = _all.ToDictionary(s => s, Nearest6);
         var broken = _all.ToDictionary(s => s, _ => new HashSet<int>());
         for (int pass = 0; pass < 2; pass++)
         {
@@ -248,6 +301,8 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
             broken = _all.ToDictionary(s => s, s => BrokenMonths(totals[s], months.Select((_, m) =>
                 near[s].Where(x => !before[x].Contains(m)).Select(x => totals[x][m]).OfType<double>().ToList() is { Count: >= 3 } v ? Median(v) : (double?)null).ToArray()));
         }
+        // guasta nel mese in corso o in quello prima
+        brokenLately = broken.Where(b => b.Value.Contains(months.Count - 1) || b.Value.Contains(months.Count - 2)).Select(b => b.Key).ToHashSet();
         foreach (var (s, bad) in broken)
             foreach (var m in bad)
                 for (int i = months[m].From; i < Math.Min(months[m].From + months[m].Count, s.Rain.Length); i++) s.Rain[i] = null;
@@ -276,6 +331,9 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
                 if (r is >= 0.6 and <= 1.7) continue;
                 bad.UnionWith(w.Months.Where(m => around[m] >= 10 && (r < 0.6 ? Ratio(m) / usual < 0.75 : Ratio(m) / usual > 1.35)));
             }
+            for (int from = 0; from + 2 <= own.Length; from++)
+                if (Window(from, 2) is { Months.Count: 2, Around: >= 100 } w && w.Own / w.Around / usual < 0.4)
+                    bad.UnionWith(w.Months.Where(m => Ratio(m) / usual < 0.6));
             for (int m = 0; m < own.Length; m++)
                 if (own[m] is { } t && around[m] is { } med && ((med >= 30 && t < med * 0.2) || (t > 150 && t > med * 4))) bad.Add(m);
             return bad;
@@ -310,6 +368,7 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
         int from = Math.Max(0, rain.Length - 365);
         var active = near.Where(x => Enumerable.Range(from, rain.Length - from).Count(i => i < x.S.Rain.Length && x.S.Rain[i] is not null) * 2 >= rain.Length - from).ToList();
         if (active.Count == 0 || active[0].Km > MaxNearestKm) return null;
-        return new MeasuredRain(FirstDay, rain, Math.Min(Neighbours, active.Count), Math.Round(active[0].Km, 1), active[0].S.Label);
+        return new MeasuredRain(FirstDay, rain, Math.Min(Neighbours, active.Count), Math.Round(active[0].Km, 1),
+            string.Join(" e ", active.Take(Neighbours).Select(x => x.S.Label).Distinct()));
     }
 }

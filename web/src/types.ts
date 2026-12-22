@@ -6,6 +6,8 @@ export interface Meta {
   habitatEstimated: boolean;
   openMeteoUnits: number;
   sources: string[];
+  /** Pluviometri ora non affidabili (nome senza spazi e punteggiatura). */
+  badGauges?: string[];
 }
 
 export interface Range4 { min: number; optLo: number; optHi: number; max: number }

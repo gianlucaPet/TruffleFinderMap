@@ -7,7 +7,7 @@ namespace TartufoMap.Pipeline.Sources;
 public sealed record Cell(string Key, GeoPoint Point, List<string> ComuneIds);
 
 /// <summary>Serie meteo pronte: KeyOf dice quale serie usa ogni comune, Measured i comuni con la pioggia misurata da stazioni vicine.</summary>
-public sealed record WeatherSet(Dictionary<string, WeatherSeries> Series, Dictionary<string, string> KeyOf, Dictionary<string, MeasuredRain> Measured);
+public sealed record WeatherSet(Dictionary<string, WeatherSeries> Series, Dictionary<string, string> KeyOf, Dictionary<string, MeasuredRain> Measured, IReadOnlyList<string>? BadGauges = null);
 
 /// <summary>
 /// Costruisce le serie meteo per cella. Celle "fini" (0,25°, circa 25 km) per osservato, previsione e stagionale;
@@ -97,7 +97,7 @@ public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<str
         if (shifts.Count > 0)
             log($"Normali allineate ai punti meteo: {shifts.Count} celle, scarto di temperatura medio {shifts.Average(Math.Abs):0.0} °C, massimo {shifts.Max(Math.Abs):0.0} °C");
         if (stations is not null) log($"Pioggia misurata da stazioni vicine: {measured.Count} comuni su {comuni.Count}");
-        return new WeatherSet(result, keyOf, measured);
+        return new WeatherSet(result, keyOf, measured, stations?.Suspects);
 
         WeatherSeries Series(int i, MonthlyWeather[] normals, MeasuredRain? rain)
         {

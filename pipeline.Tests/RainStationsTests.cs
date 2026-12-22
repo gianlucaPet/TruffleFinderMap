@@ -89,6 +89,19 @@ public class RainStationsTests
     }
 
     [Fact]
+    public void PluviometroFermoNelMeseInCorso_SiVedeSubito()
+    {
+        // gennaio buono, poi febbraio appena iniziato: la "ferma" si blocca da 10 giorni
+        double?[] ok = Days(43, 3), stuck = [.. Days(33, 3), .. Days(10, 0)];
+        var s = Store(("Ferma S.", 43, 11, stuck), ("a", 43.02, 11, ok), ("b", 43.03, 11, [.. ok]), ("c", 43.04, 11, [.. ok]));
+        Assert.Equal(["FERMAS"], s.Suspects);
+        Assert.All(s.At(43, 11)!.Rain, v => Assert.Equal(3, v));
+        // se è asciutto per tutti nessuno è guasto
+        double?[] dry = [.. Days(33, 3), .. Days(10, 0.2)];
+        Assert.Empty(Store(("ferma", 43, 11, stuck), ("a", 43.02, 11, dry), ("b", 43.03, 11, [.. dry]), ("c", 43.04, 11, [.. dry])).Suspects);
+    }
+
+    [Fact]
     public void PiccoImpossibileDiUnGiorno_VieneScartato()
     {
         double?[] calm = Days(31, 2), spike = Days(31, 2), storm = Days(31, 2);
