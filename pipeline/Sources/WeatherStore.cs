@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using TartufoMap.Pipeline.Model;
 using TartufoMap.Pipeline.Scoring;
 
@@ -22,6 +23,8 @@ public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<str
     public const int ClimFirstYear = 2017;
     public const int ClimLastYear = 2024;
     private const int ArchiveLagDays = 7;
+    /// <summary>Di quanti giorni può essere indietro lo storico se Open-Meteo non risponde: quelli recenti li danno le stazioni.</summary>
+    private const int MaxArchiveGapDays = 30;
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     private sealed record DailyCache(DateOnly Start, List<double?> Rain, List<double?> TMean, List<double?> TMin)
@@ -76,18 +79,10 @@ public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<str
         var climByCoarse = await LoadClimatologyAsync(coarse);
 
         log("Previsioni 16 giorni…");
-        List<List<DailyRow>> forecast;
-        try { forecast = await client.ForecastAsync(fine.Select(c => c.Point).ToList(), 14, 16); }
-        catch (QuotaExceededException ex)
-        {
-            log($"  previsioni non disponibili: {ex.Message}");
-            forecast = fine.Select(_ => new List<DailyRow>()).ToList();
-        }
+        var forecast = await OrLastAsync("forecast", fine, today, p => client.ForecastAsync(p, 14, 16), required: true) ?? fine.Select(_ => new List<DailyRow>()).ToList();
 
         log("Previsioni stagionali (anomalie mensili)…");
-        List<List<MonthlyAnomalyRow>>? seasonal = null;
-        try { seasonal = await client.SeasonalAsync(fine.Select(c => c.Point).ToList()); }
-        catch (Exception ex) { log($"  stagionale non disponibile: {ex.Message}"); }
+        var seasonal = await OrLastAsync("seasonal", fine, today, client.SeasonalAsync);
 
         var comuneCoarse = comuni.ToDictionary(c => c.Id, c => CellKey(c.Lat, c.Lon, CoarseStep));
         if (stations is not null) await stations.LoadAsync(today);
@@ -177,6 +172,11 @@ public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<str
                 SetDay(row.Date, r, tm, tn, past ? DataSource.Observed : DataSource.Forecast);
             }
 
+            // giorni passati che il modello non dà ma le stazioni sì (es. previsioni non aggiornate)
+            for (var d = cache.Start; d < today; d = d.AddDays(1))
+                if (!series.Daily.ContainsKey(d) && rain?.On(d) is { } mm && temp?.On(d) is { } t)
+                    series.SetDay(d, new DailyWeather(mm, t.Mean, t.Min, DataSource.Observed, true, true));
+
             if (seasonal is not null)
                 foreach (var a in seasonal[i])
                 {
@@ -215,6 +215,37 @@ public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<str
         return normals.Select((n, m) => years[m + 1].Count() < 5 ? n : n with { Rain = clim[m].Rain, MaxDry = clim[m].MaxDry }).ToArray();
     }
 
+    private sealed record LastGood<T>(DateOnly Date, List<string> Keys, List<List<T>> Rows);
+
+    /// <summary>Quanti giorni può avere una previsione salvata prima di preferirle le medie del mese.</summary>
+    private const int LastGoodDays = 3;
+
+    /// <summary>
+    /// Scarica le previsioni dei punti; se il servizio non risponde o risponde male usa quelle dell'ultimo avvio riuscito, altrimenti null.
+    /// Il passato è misurato dalle stazioni: una notte senza Open-Meteo non deve fermare l'aggiornamento.
+    /// required: senza una previsione recente l'avvio si ferma con l'errore, così sul sito resta la mappa di ieri (tranne che per i limiti di chiamate).
+    /// </summary>
+    public async Task<List<List<T>>?> OrLastAsync<T>(string name, List<Cell> cells, DateOnly today, Func<IReadOnlyList<GeoPoint>, Task<List<List<T>>>> load, bool required = false)
+    {
+        var file = Path.Combine(paths.CacheDir, name + ".json");
+        var keys = cells.Select(c => c.Key).ToList();
+        try
+        {
+            var rows = await load(cells.Select(c => c.Point).ToList());
+            Json.Write(file, new LastGood<T>(today, keys, rows));
+            return rows;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            LastGood<T>? last = null;
+            try { if (File.Exists(file)) last = Json.Read<LastGood<T>>(file); } catch (JsonException) { }
+            bool ok = last is not null && last.Keys.SequenceEqual(keys) && today.DayNumber - last.Date.DayNumber is >= 0 and <= LastGoodDays;
+            log($"  {ex.Message}. " + (ok ? $"Uso le previsioni del {last!.Date:dd/MM/yyyy}." : "Nessuna previsione recente salvata."));
+            if (!ok && required && ex is not QuotaExceededException) throw;
+            return ok ? last!.Rows : null;
+        }
+    }
+
     private async Task<Dictionary<string, DailyCache>> UpdateArchiveAsync(List<Cell> cells, DateOnly today, DateOnly obsStart)
     {
         var archiveEnd = today.AddDays(-ArchiveLagDays);
@@ -237,8 +268,9 @@ public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<str
         {
             await FetchArchiveGroupsAsync(toFetch, caches, archiveEnd);
         }
-        catch (QuotaExceededException ex)
+        catch (Exception ex) when (ex is QuotaExceededException || (ex is HttpRequestException or JsonException && caches.Values.All(c => c.Rain.Count > 0 && c.End >= today.AddDays(-MaxArchiveGapDays))))
         {
+            // con lo storico vuoto o vecchio un servizio fermo blocca l'avvio: meglio la mappa di ieri di una con le medie al posto del meteo
             log($"  {ex.Message}. Continuo con i dati già in cache; il resto al prossimo avvio (o usa --wait).");
         }
         return caches;

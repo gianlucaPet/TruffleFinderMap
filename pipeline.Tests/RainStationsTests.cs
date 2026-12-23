@@ -195,4 +195,32 @@ public class RainStationsTests
         // meno di 5 anni: resta la climatologia
         Assert.Equal(70, WeatherStore.WithMeasuredRain(normals, new MeasuredRain(Day0, Days(800, 2), 4, 1, ""))[0].Rain);
     }
+
+    [Theory]
+    [InlineData(0.35, 0.9, true)]  // non misura la neve
+    [InlineData(0.35, 0.9, false, 24)] // due inverni non bastano
+    [InlineData(0.5, 0.5, false)]  // posto sempre più asciutto delle vicine
+    [InlineData(0.8, 1.5, false)]  // d'inverno segna quasi come le vicine
+    public void PluviometroCheNonMisuraLaNeve_PerdeSoloLInverno(double winter, double summer, bool drops, int n = 36)
+    {
+        double?[] around = Enumerable.Repeat((double?)100, n).ToArray();
+        var own = Enumerable.Range(0, n).Select(m => (double?)(100 * (m % 12 + 1 is >= 11 or <= 4 ? winter : summer))).ToArray();
+        Assert.Equal(drops ? [0, 1, 2, 3, 10, 11, 12, 13, 14, 15, 22, 23, 24, 25, 26, 27, 34, 35] : [], RainStations.SnowMonths(own, around));
+    }
+
+    [Theory]
+    [InlineData(1, true)]   // a gennaio non si usa, neanche per la pioggia in diretta
+    [InlineData(8, false)]  // ad agosto è una stazione come le altre
+    public void PluviometroCheNonMisuraLaNeve_SospettoSoloDInverno(int lastMonth, bool suspect)
+    {
+        var end = new DateOnly(2021, lastMonth, 28);
+        double?[] Rain(double winter) => Enumerable.Range(0, end.DayNumber - RainStations.FirstDay.DayNumber + 1)
+            .Select(i => (double?)(RainStations.FirstDay.AddDays(i).Month is >= 11 or <= 4 ? 4 * winter : 4)).ToArray();
+        var s = new RainStations([], Paths.Discover(null), _ => { });
+        s.Set(Enumerable.Range(0, 8).Select(k => (new RainStation($"{k}", k == 0 ? "Crinale" : $"Valle {k}", 43 + 0.03 * k, 12), Rain(k == 0 ? 0.35 : 1))));
+        Assert.Equal(suspect, s.Suspects.Contains("CRINALE"));
+        Assert.DoesNotContain("VALLE1", s.Suspects);
+        // la pioggia del punto resta quella delle vicine: 4 mm al giorno anche d'inverno
+        Assert.Equal(4, s.At(43, 12)!.On(new(2020, 1, 15)));
+    }
 }

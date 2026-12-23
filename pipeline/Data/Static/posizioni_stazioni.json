@@ -1,0 +1,26 @@
+[
+  {
+    "name": "Ponte Buggianino",
+    "lat": 42.84333,
+    "lon": 12.92583,
+    "elev": 414
+  },
+  {
+    "name": "Polvese 2 La Villa",
+    "lat": 43.11692,
+    "lon": 12.13638,
+    "elev": 308
+  },
+  {
+    "name": "Ficulle",
+    "lat": 42.84228,
+    "lon": 12.06488,
+    "elev": 432
+  },
+  {
+    "name": "Prodo",
+    "lat": 42.76826,
+    "lon": 12.23469,
+    "elev": 411
+  }
+]

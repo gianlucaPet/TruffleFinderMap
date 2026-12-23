@@ -102,11 +102,13 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
 
     private List<Loaded> _all = [];
     private readonly HashSet<Loaded> _suspect = [];
+    /// <summary>Stazioni che non misurano la neve, se il mese in corso è uno di quelli in cui non si usano.</summary>
+    private readonly HashSet<Loaded> _snow = [];
     public int Count => _all.Count;
     /// <summary>Archivi caricati (Umbria, Marche): contengono anche le temperature.</summary>
     public List<(string Label, RainArchive Archive)> Archives { get; } = [];
     /// <summary>Stazioni che ora segnano valori incompatibili con le vicine: l'app non le usa per la pioggia in diretta.</summary>
-    public IReadOnlyList<string> Suspects => _suspect.Select(s => RainArchiveNetwork.Norm(s.Station.Name)).Distinct().Order().ToList();
+    public IReadOnlyList<string> Suspects => _suspect.Concat(_snow).Select(s => RainArchiveNetwork.Norm(s.Station.Name)).Distinct().Order().ToList();
     /// <summary>Reti con almeno una stazione caricata.</summary>
     public IReadOnlySet<string> Labels => _all.Select(s => s.Label).ToHashSet();
 
@@ -190,6 +192,7 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
     private int DropBroken()
     {
         _suspect.Clear();
+        _snow.Clear();
         if (_all.Count == 0) return 0;
         var original = _all.ToDictionary(s => s, s => (double?[])s.Rain.Clone());
         var near = _all.ToDictionary(s => s, Nearest6);
@@ -253,6 +256,14 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
         static double Median(List<double> v) { v.Sort(); return v[v.Count / 2]; }
 
         var totals = _all.ToDictionary(s => s, s => months.Select(m => Total(s.Rain, m)).ToArray());
+        foreach (var s in _all)
+            foreach (var m in SnowMonths(totals[s], Enumerable.Range(0, months.Count).Select(m =>
+                near[s].Select(x => totals[x][m]).OfType<double>().ToList() is { Count: >= 3 } v ? Median(v) : (double?)null).ToArray()))
+            {
+                for (int i = months[m].From; i < Math.Min(months[m].From + months[m].Count, s.Rain.Length); i++) s.Rain[i] = null;
+                totals[s][m] = null;
+                if (m == months.Count - 1) _snow.Add(s);
+            }
         var broken = _all.ToDictionary(s => s, _ => new HashSet<int>());
         for (int pass = 0; pass < 2; pass++)
         {
@@ -297,6 +308,25 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
                 if (own[m] is { } t && around[m] is { } med && ((med >= 30 && t < med * 0.2) || (t > 150 && t > med * 4))) bad.Add(m);
             return bad;
         }
+    }
+
+    /// <summary>
+    /// In montagna un pluviometro senza riscaldamento non misura la neve (es. Forca Canapine: d'inverno un terzo delle vicine, d'estate quasi
+    /// come loro). Restituisce i mesi da novembre ad aprile (indice da gennaio 2017) di chi, tra dicembre e marzo, segna meno del 60%
+    /// delle vicine e meno del 60% del proprio rapporto estivo con loro. Servono circa tre inverni: uno solo può ingannare.
+    /// </summary>
+    public static List<int> SnowMonths(double?[] own, double?[] around)
+    {
+        double Ratio(int from, int to, out double mm, out int count)
+        {
+            var ms = Enumerable.Range(0, own.Length).Where(m => own[m] is not null && around[m] is not null && (from <= to ? m % 12 + 1 >= from && m % 12 + 1 <= to : m % 12 + 1 >= from || m % 12 + 1 <= to)).ToList();
+            mm = ms.Sum(m => around[m]!.Value);
+            count = ms.Count;
+            return mm > 0 ? ms.Sum(m => own[m]!.Value) / mm : 1;
+        }
+        double winter = Ratio(12, 3, out var wmm, out var winters), summer = Ratio(5, 10, out var smm, out _);
+        return winters < 9 || wmm < 300 || smm < 300 || winter >= 0.6 || winter >= 0.6 * summer ? []
+            : Enumerable.Range(0, own.Length).Where(m => m % 12 + 1 is >= 11 or <= 4).ToList();
     }
 
     /// <summary>

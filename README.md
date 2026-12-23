@@ -28,7 +28,7 @@ pipeline/ (.NET 10)  ── ogni notte ──►  web/public/data/*.json  ──
    Il risultato è `pipeline/Data/Static/grid.json`. Il punteggio di una cella è habitat della cella × meteo, con il fattore `topo` di `species.json` (es. bianco: vicino all'acqua; nero: versanti al sole). L'app mostra le celle da zoom 10 in su, nella classifica "Zone di 1 km" e come "zone migliori" nella scheda del comune.
 5. **Meteo** (`run`, ogni giorno) da [Open-Meteo](https://open-meteo.com/):
    - mesi passati da aprile dell'anno scorso in poi (archivio ERA5/IFS: una ricostruzione dei modelli, non misure), più gli ultimi 14 giorni;
-   - previsione a 16 giorni;
+   - previsione a 16 giorni: temperature del modello scelto da Open-Meteo, pioggia di ECMWF IFS a 9 km (vedi passo 23);
    - previsione stagionale ECMWF SEAS5, circa 6 mesi, come anomalie mensili;
    - climatologia 2017–2024, scaricata una sola volta.
 
@@ -127,8 +127,8 @@ L'obiettivo è evidenziare i posti dove ci sono le condizioni di cui ogni tartuf
 
 - [x] **20. Pioggia per zona**: a oltre circa 4 km dal centro del comune (45% delle zone, in 401 comuni) vale la pioggia delle stazioni vicine alla zona, a riquadri di 8 km.
 - [x] **21. Gelo ripetuto**: media delle 3 notti più fredde al posto di una sola, perché il tartufo è protetto dal suolo. Restano conche e fondovalle.
-- [ ] **22. Stazioni**: doppioni tra reti uniti (Montedoglio, Scheggia, Bocca Serriola); su 467 termometri solo 2 stanno sempre oltre 2,5 °C dalle vicine (Illice, Candia Scurtarola: pendii caldi, tenuti). Restano le posizioni dubbie in Umbria.
-- [ ] **23. Meteo a circa 9 km** (ERA5-Land): ora che pioggia e temperature passate sono misurate serve a poco.
+- [x] **22. Stazioni**: doppioni tra reti uniti; posizioni umbre verificate sui documenti ufficiali; tolto il doppio conteggio della pioggia in 9 stazioni umbre e la neve non misurata in montagna.
+- [x] **23. Meteo a circa 9 km**: il passato è tutto misurato, quindi serve solo per la pioggia prevista, che ora viene da ECMWF a 9 km.
 
 **Nel tempo**
 
@@ -151,7 +151,6 @@ Cose che funzionano ma non convincono del tutto, messe da parte per dopo.
 | 8 | Circa un terzo del bosco 2007 non è bosco in CORINE (boschi piccoli, arbusteti, zone miste): il tipo è stimato dal resto del comune | inventario forestale regionale |
 | 8 | Arbusteti, prati, vigneti e uliveti delle Marche hanno ancora una ripartizione tipica | stesso metodo del bosco |
 | 12 | La media vera del giorno è stimata: semisomma di minima e massima meno uno scarto medio del mese | usare la media vera dove c'è (Marche) |
-| 12 | Quote delle stazioni umbre prese dal modello del terreno; 7 hanno una posizione incerta (oltre 50 m di quota) | verificarle |
 | 20 | Tra due riquadri di pioggia vicini il punteggio può fare un gradino: di solito 3–5 punti di meteo, oltre 20 in un caso su 16 | interpolare tra i riquadri |
 | 21 | Gelate: le soglie (−5 e −12 °C, media delle 3 notti più fredde) sono una nostra stima; la temperatura è dell'aria, non del suolo | studi sul gelo nel terreno |
 | 13 | Oltre 26 °C di media estiva non ci sono dati sul bianco: il minimo di 0,4 a 28 °C è una nostra stima | confronto con i ritrovamenti |
@@ -168,8 +167,9 @@ Cose che funzionano ma non convincono del tutto, messe da parte per dopo.
 | 11 | Umbria: mancano i giorni 1–13 dicembre 2026, e a gennaio il file ufficiale riparte dall'anno nuovo | a inizio anno aggiornare `umbria.json` dallo storico regionale |
 | 11 | La LPRM delle Marche e la CC BY-SA della Toscana potrebbero non essere compatibili nei 17 comuni che usano entrambe | chiedere alla Protezione Civile delle Marche |
 | 11 | Alcuni comuni dipendono quasi da un solo pluviometro (es. Attigliano, 93%) | dare meno peso alla singola stazione |
-| 11 | 23 stazioni umbre hanno coordinate diverse tra open data e Meteo-Hub, fino a 1,7 km | verificare le posizioni |
-| 11 | In Umbria l'errore sulla pioggia del mese è più alto (25%): meno stazioni e più distanti | verificare i pluviometri sospetti |
+| 22 | Sellano ha tre posizioni ufficiali diverse, fino a 1,4 km tra loro. La pioggia in diretta usa ancora le posizioni di Meteo-Hub, sbagliate fino a 1,7 km per 23 stazioni umbre (non tocca il punteggio) | chiedere al Servizio Idrografico |
+| 22 | Tresa segna sempre un po' meno delle vicine da luglio 2025 (0,73–0,80) | ricontrollare tra qualche mese |
+| 23 | Anche ECMWF prevede meno pioggia di quella che cade nelle Marche (73%) e d'estate (70%). Prova su soli 6 mesi: non basta per correggerla | ripetere con un anno intero |
 | 11 | Marche: medie storiche ancora da Open-Meteo, lo storico misurato parte dal 2024 | convertire anche gli annali 2017–2023 |
 | 10 | Le soglie di pioggia delle specie non sono state riviste con i dati misurati | confronto con i ritrovamenti |
 
@@ -207,8 +207,27 @@ Prova da aprile 2025 a novembre 2026, ogni stazione stimata senza usare i suoi d
 
 | Scarto dalla pioggia misurata | Umbria | Marche |
 |---|---|---|
-| Pioggia del mese: Open-Meteo → stazioni vicine | 39% → 25% | 32% → 18% |
+| Pioggia del mese: Open-Meteo → stazioni vicine | 39% → 17% | 32% → 18% |
 | Giorni di fila senza pioggia: Open-Meteo → stazioni vicine | 3,2 → 1,7 | 2,8 → 1,1 |
+
+### Stazioni umbre verificate (passo 22)
+
+- **Pioggia contata due volte.** Negli open data regionali nove stazioni hanno ogni giorno due righe, con due tipologie di sensore, e in entrambe il doppio della pioggia vera: Ficulle, Sellano, Arrone, Calvi dell'Umbria, Attigliano, Corciano, Monte del Lago, Castelluccio di Norcia, Prodo. Le [tabelle ufficiali del 2025](https://www.regione.umbria.it/documents/18/26072319/2025+12+-+Pioggia+-+Gennaio+-+Dicembre+%281%29.pdf/1484af2f-4af2-48f1-8e4e-520f1c0e3873) danno esattamente la metà; le altre stazioni coincidono. Ora si dimezzano, nello storico e nel file dell'anno in corso. Il controllo è automatico, mese per mese: se compare un valore sotto 0,4 mm (lo scatto dello strumento è 0,2) il raddoppio non c'è più. L'errore sulla pioggia del mese in Umbria scende dal 25% al 17%.
+- **Neve non misurata.** Tre pluviometri di crinale (Forca Canapine, Croce Arcana, Foce a Giovo) d'inverno segnano meno del 60% delle vicine, d'estate no: da novembre ad aprile non si usano, neanche per la pioggia in diretta. Servono almeno tre inverni di dati per deciderlo: Monte Bove Sud ne ha solo due e per ora resta.
+- **Posizioni.** Le 23 coordinate dubbie sono giuste negli open data e sbagliate su Meteo-Hub, secondo le [monografie ufficiali delle stazioni](https://www.regione.umbria.it/documents/18/13515150/F+-+Monografie.pdf/07870bb2-93c7-4e2b-9fbb-3120f3899224). Quattro stazioni sono state spostate (`posizioni_stazioni.json`).
+
+### Pioggia prevista (passo 23)
+
+Prova su 51 stazioni, giugno–dicembre 2026: somma dei 7 giorni dopo l'emissione, contro la pioggia misurata.
+
+| | Modello automatico (prima) | ECMWF IFS 9 km (ora) |
+|---|---|---|
+| Pioggia prevista rispetto a quella caduta | 63% | 90% |
+| Errore medio sulla settimana | 10,9 mm | 10,3 mm |
+
+Prendere la previsione in ogni comune invece che ogni 25 km non cambia l'errore (−0,03 mm a settimana). Per le temperature dei primi giorni il modello automatico resta un po' migliore (1,2 contro 1,4 °C).
+
+Se Open-Meteo non risponde si riprova per qualche minuto, poi si usano le previsioni dell'ultimo avvio riuscito (al massimo 3 giorni prima): una notte senza servizio non ferma più l'aggiornamento, e i giorni passati restano quelli misurati dalle stazioni. Se manca anche una previsione recente, o lo storico, l'aggiornamento si ferma e sul sito resta la mappa del giorno prima.
 
 ### Temperature misurate (passo 12)
 

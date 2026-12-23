@@ -63,10 +63,22 @@ public sealed class RainArchiveNetwork(HttpClient http, string key, string label
 
         // lo storico ufficiale nel repo vince su tutto
         foreach (var s in new[] { seed, seedTemp }) if (s is not null) archive = Merge(archive, Reports(s), today);
-        archive = archive with { Source = credit, Updated = today };
+        archive = Place(archive, Path.Combine(paths.StaticDir, "posizioni_stazioni.json")) with { Source = credit, Updated = today };
         Json.Write(file, archive);
         Json.Write(Path.Combine(paths.WebDataDir, "misure", key + ".json"), archive);
         return archive;
+    }
+
+    /// <summary>Posizione corretta di una stazione, dai documenti ufficiali.</summary>
+    public sealed record StationPlace(string Name, double Lat, double Lon, double Elev);
+
+    /// <summary>Corregge posizione e quota delle stazioni elencate nel file (si riconoscono dal nome, entro 3 km).</summary>
+    public static RainArchive Place(RainArchive a, string file)
+    {
+        if (!File.Exists(file)) return a;
+        var places = Json.Read<List<StationPlace>>(file).ToDictionary(p => Norm(p.Name));
+        return a with { Stations = a.Stations.Select(s => places.TryGetValue(Norm(s.Name), out var p) && RainStations.Km(s.Lat, s.Lon, p.Lat, p.Lon) < 3
+            ? s with { Lat = p.Lat, Lon = p.Lon, Elev = p.Elev } : s).ToList() };
     }
 
     private static RainArchive? TryRead(string file)
@@ -254,13 +266,29 @@ public sealed class RainArchiveNetwork(HttpClient http, string key, string label
                 .ToDictionary(g => g.Key, g => g.Sum(v => v.Value.Mm))))
             .Where(r => r.Rain.Count > 0).ToList();
 
-    /// <summary>Open data della Regione Umbria: una riga per sensore e giorno, a volte ripetuta.</summary>
+    /// <summary>
+    /// Open data della Regione Umbria: una riga per sensore e giorno, a volte ripetuta. Nove stazioni (es. Ficulle, Attigliano) hanno ogni
+    /// giorno due righe con due tipologie di sensore e in entrambe la somma delle due, cioè il doppio della pioggia vera (verificato sulle
+    /// tabelle ufficiali 2025): si dimezzano. Lo scatto del pluviometro è 0,2 mm: se compare un valore sotto 0,4 il raddoppio non c'è più.
+    /// </summary>
     public static List<DailyReport> ParseUmbriaCsv(string csv)
     {
         var all = new Dictionary<string, DailyReport>();
-        foreach (var (r, day, cell) in UmbriaRows(csv, all, "CUMDAY"))
-            if (Number(cell(0)) is >= 0 and <= 400 and var v)
-                r.Rain[day] = r.Rain.TryGetValue(day, out var old) ? Math.Max(old, v) : v;
+        var types = new Dictionary<DailyReport, HashSet<string>>();
+        foreach (var (r, day, cell) in UmbriaRows(csv, all, "CUMDAY", "ID_TIPOLOGIA_SENSORE?"))
+        {
+            if (Number(cell(0)) is not (>= 0 and <= 800 and var v)) continue;
+            r.Rain[day] = r.Rain.TryGetValue(day, out var old) ? Math.Max(old, v) : v;
+            (types.TryGetValue(r, out var t) ? t : types[r] = []).Add(cell(1));
+        }
+        foreach (var r in all.Values)
+        {
+            // mese per mese: se la Regione corregge il file, i mesi vecchi restano da dimezzare
+            if (types.TryGetValue(r, out var t) && t.Count > 1)
+                foreach (var month in r.Rain.GroupBy(x => (x.Key.Year, x.Key.Month)).Where(g => g.All(x => x.Value is 0 or > 0.35)).ToList())
+                    foreach (var (d, mm) in month) r.Rain[d] = mm / 2;
+            foreach (var d in r.Rain.Where(x => x.Value > 400).Select(x => x.Key).ToList()) r.Rain.Remove(d);
+        }
         return [.. all.Values];
     }
 
@@ -282,7 +310,8 @@ public sealed class RainArchiveNetwork(HttpClient http, string key, string label
         var head = Split(lines[0].TrimStart('\uFEFF'));
         int Col(string n) => Array.IndexOf(head, n) is var i && i >= 0 ? i : throw new InvalidDataException($"colonna {n} mancante");
         int id = Col("ID_STAZIONE"), name = Col("NOME_STAZIONE"), lat = Col("LATITUDINE"), lon = Col("LONGITUDINE"), y = Col("ANNO"), m = Col("MESE"), d = Col("GIORNO");
-        var values = columns.Select(Col).ToArray();
+        // "?" in fondo: colonna facoltativa, vuota se manca
+        var values = columns.Select(n => n.EndsWith('?') ? Array.IndexOf(head, n[..^1]) : Col(n)).ToArray();
         var inv = CultureInfo.InvariantCulture;
         foreach (var line in lines.Skip(1))
         {
@@ -290,7 +319,7 @@ public sealed class RainArchiveNetwork(HttpClient http, string key, string label
             if (c.Length != head.Length || !DateOnly.TryParseExact($"{c[y]}-{c[m].PadLeft(2, '0')}-{c[d].PadLeft(2, '0')}", "yyyy-MM-dd", inv, DateTimeStyles.None, out var day)) continue;
             if (!all.TryGetValue(c[id], out var r))
                 all[c[id]] = r = new DailyReport(c[name], double.Parse(c[lat], inv), double.Parse(c[lon], inv), [], c[id], []);
-            yield return (r, day, i => c[values[i]]);
+            yield return (r, day, i => values[i] < 0 ? "" : c[values[i]]);
         }
 
         static string[] Split(string line)

@@ -119,4 +119,39 @@ public class RainArchiveTests
         Assert.Equal("prova", r.At(43, 11)!.Label);
         Assert.Equal(["prova"], r.Labels);
     }
+
+    [Theory]
+    [InlineData("0.4", 0.2, 5.0)] // due tipologie e scatti da 0,4: la pioggia è contata due volte
+    [InlineData("0.2", 0.2, 10.0)] // c'è uno scatto da 0,2: valori giusti, il doppione non conta
+    public void Umbria_DueTipologieDiSensore_DimezzaSoloSeRaddoppiata(string small, double expected, double other)
+    {
+        string Row(string type, int day, string mm) => $"7,{type},9,Ficulle,42.8,12.1,2026,1,{day},{mm}";
+        var csv = string.Join("\n", "ID_SENSORE_DETTAGLIO,ID_TIPOLOGIA_SENSORE,ID_STAZIONE,NOME_STAZIONE,LATITUDINE,LONGITUDINE,ANNO,MESE,GIORNO,CUMDAY",
+            Row("20104", 1, small), Row("20206", 1, small), Row("20104", 2, "10"), Row("20206", 2, "10"), Row("20104", 3, "0"), Row("20206", 3, "0"));
+        var rain = Assert.Single(RainArchiveNetwork.ParseUmbriaCsv(csv)).Rain;
+        Assert.Equal((expected, other, 0.0), (rain[new(2026, 1, 1)], rain[new(2026, 1, 2)], rain[new(2026, 1, 3)]));
+    }
+
+    [Fact]
+    public void Umbria_StoricoNelRepo_NessunaStazioneRaddoppiata()
+    {
+        var a = Json.Read<RainArchive>(Path.Combine(Paths.Discover(null).StaticDir, "pioggia", "umbria.json"));
+        foreach (var s in a.Stations.Where(s => s.Rain.Count(v => v > 0) > 100))
+            Assert.True(s.Rain.Where(v => v > 0).Min() < 0.35, s.Name);
+    }
+
+    [Fact]
+    public void PosizioniCorrette_SpostaSoloLaStazioneGiustaEVicina()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(file, """[{"name":"Ponte Buggianino","lat":42.84,"lon":12.92,"elev":414},{"name":"Prodo","lat":42.7,"lon":12.2,"elev":411}]""");
+            var a = new RainArchive(D10, [new("1", "PONTE BUGGIANINO", 42.84, 12.94, []), new("2", "Prodo", 43.5, 12.2, []), new("3", "Altra", 42.84, 12.94, [])]);
+            var p = RainArchiveNetwork.Place(a, file).Stations;
+            Assert.Equal((12.92, 414.0), (p[0].Lon, p[0].Elev!.Value));
+            Assert.Equal(a.Stations.Skip(1), p.Skip(1)); // un omonimo lontano e le altre restano dove sono
+        }
+        finally { File.Delete(file); }
+    }
 }
