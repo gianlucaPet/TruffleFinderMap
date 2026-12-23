@@ -13,6 +13,8 @@ export interface GridSpecies { h: Uint8Array; weather: Record<string, number[]>;
 export interface CellDetail { k: number; e: number[]; sl: number; su: number; no: number; fl: number; wa: number; im?: number; ea?: number; we?: number; lc: Record<string, number> | null; so: Record<string, number> | null;
   /** Quota di suolo per classe di calcare e pH (solo Toscana). */
   ch?: Record<string, number>;
+  /** Composizione dei boschi per gruppo di alberi (somma 1). */
+  tr?: Record<string, number>;
   /** Pioggia della zona se è lontana dal centro del comune (altrimenti vale quella del comune): mesi da from in poi e 12 medie storiche. */
   r?: { from: string; mm: number[]; normal: number[] } }
 
@@ -93,6 +95,13 @@ export function soilScore(classes: Record<string, number> | null, chem: Record<s
   const sum = (d: Record<string, number>, w: Record<string, number>) => Object.entries(d).reduce((a, [c, f]) => a + f * (w[c] ?? 0), 0);
   const rock = Math.min(1, sum(classes, sp.soilClasses) / 0.75);
   return chem && sp.soilChem ? Math.sqrt(rock * Math.min(1, sum(chem, sp.soilChem))) : rock;
+}
+
+/** Quanto gli alberi del bosco ospitano la specie, 0–1, come nella pipeline (ScoringEngine.TreeFactor); 1 se non si sa. */
+export function treeFactor(trees: Record<string, number> | null | undefined, sp: { trees?: Record<string, number> }): number {
+  const all = Object.values(trees ?? {}).reduce((a, f) => a + f, 0);
+  if (!trees || !sp.trees || !all) return 1;
+  return Math.min(1, Object.entries(trees).reduce((a, [t, f]) => a + f * (sp.trees![t] ?? 0), 0) / all);
 }
 
 /** Quota di superficie dove un tartufo può crescere (esclusi urbano/artificiale 1xx, acque 5xx, spiagge, rocce, ghiacciai). */

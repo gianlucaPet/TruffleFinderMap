@@ -144,6 +144,7 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
                 soil = c.Soil?.OrderByDescending(x => x.Value).ToDictionary(x => x.Key, x => x.Value),
                 soilSource = c.SoilSource,
                 soilChem = c.SoilChem,
+                trees = c.Trees,
                 weather = new
                 {
                     months = chartMonths.Select(m => m.ToString("yyyy-MM")),
@@ -181,6 +182,7 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
                 "Quote: EU-DEM 25 m (Copernicus) via OpenTopoData",
                 "Uso del suolo: Regione Toscana (Uso e Copertura del Suolo 2019, Geoscopio), Regione Umbria (CORINE Land Cover 2018), Regione Marche (Carta Uso del Suolo 2007, con il tipo di bosco da CORINE Land Cover 2018, Agenzia europea dell'ambiente) – CC BY 4.0 / Copernicus",
                 "Terreno: Regione Toscana (DB Pedologico, anche calcare e pH; dati rielaborati), Regione Umbria (Carta geologica), Regione Marche (Carta geologica 1:10.000) – CC BY 4.0",
+                "Tipi di alberi: ISPRA, Carta della Natura, carte degli habitat di Marche (Papallo, Bagnaia, Bianco, Ceralli 2022), Umbria (Papallo, Bianco, Cardillo 2025) e Toscana (Casella, Angelini, Bianco, Papallo 2019) – CC BY 4.0, dati rielaborati",
                 "Zone tartufigene: Regione Toscana (L.R. 36/2023, allegato A), Regione Umbria (scheda dei prodotti tradizionali), IPLA – Regione Marche (carte del bianco e del nero pregiato, 2000), più una lista di zone tradizionali compilata a mano",
                 "Mappa satellitare: Esri World Imagery",
             ],
@@ -285,7 +287,7 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
         foreach (var grp in cells.Select((g, k) => (g, k)).GroupBy(x => x.g.C))
             Json.Write(Path.Combine(dir, "detail", $"{grp.Key}.json"), grp.Select(x => new
             {
-                k = x.k, e = x.g.E, sl = x.g.Sl, su = x.g.Su, no = x.g.No, fl = x.g.Fl, wa = x.g.Wa, im = x.g.Im, ea = x.g.Ea, we = x.g.We, lc = x.g.Lc, so = x.g.So, ch = x.g.Ch, r = OwnRain(x.g),
+                k = x.k, e = x.g.E, sl = x.g.Sl, su = x.g.Su, no = x.g.No, fl = x.g.Fl, wa = x.g.Wa, im = x.g.Im, ea = x.g.Ea, we = x.g.We, lc = x.g.Lc, so = x.g.So, ch = x.g.Ch, tr = x.g.Tr, r = OwnRain(x.g),
             }));
         log($"Griglia: {cells.Count} celle, {wKeys.Count} combinazioni cella meteo × fascia di quota");
     }

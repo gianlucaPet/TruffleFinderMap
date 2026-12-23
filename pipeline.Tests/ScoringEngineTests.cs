@@ -575,4 +575,49 @@ public class ScoringEngineTests
         Assert.DoesNotContain(grid.Cells, c => c.Lc?.ContainsKey(MarcheForest.Wood) == true);
         Assert.All(comuni.Where(c => c.LandCover is not null), c => Assert.InRange(c.LandCover!.Values.Sum(), 0, 1.01));
     }
+
+    [Fact]
+    public void Alberi_CorreggonoIlBosco_ENonDannoMaiPiuDiPrima()
+    {
+        var s = AllSpecies.First(x => x.Id == "magnatum");
+        Assert.Equal(1, ScoringEngine.TreeFactor(null, s));
+        Assert.Equal(1, ScoringEngine.TreeFactor(new Dictionary<string, double> { ["roverella"] = 1 }, s));
+        Assert.Equal(0.35, ScoringEngine.TreeFactor(new Dictionary<string, double> { ["esotiche"] = 1 }, s));
+        // quote arrotondate che non fanno 1: conta la proporzione
+        Assert.Equal((1 + s.Trees!["castagno"]) / 2, ScoringEngine.TreeFactor(new Dictionary<string, double> { ["roverella"] = 0.49, ["castagno"] = 0.49 }, s), 6);
+        var lc = new Dictionary<string, double> { ["311"] = 0.4 };
+        Assert.True(ScoringEngine.CoverFactor(lc, s, new Dictionary<string, double> { ["castagno"] = 1 }) < ScoringEngine.CoverFactor(lc, s));
+        // solo robinia: il fondo del terreno utilizzabile più un terzo del bosco
+        Assert.Equal(0.25 + 0.75 * 0.35, ScoringEngine.CoverFactor(lc, s, new Dictionary<string, double> { ["esotiche"] = 1 }), 6);
+    }
+
+    [Fact]
+    public void Alberi_OgniGruppoHaUnPesoPerOgniSpecie()
+    {
+        var groups = Json.Read<TartufoMap.Pipeline.Geo.TreePreparer.GroupsFile>(Path.Combine(Paths.Discover(null).StaticDir, "alberi.json")).Groups;
+        Assert.Equal(groups.Values.Sum(c => c.Length), groups.Values.SelectMany(c => c).Distinct().Count());
+        foreach (var s in AllSpecies)
+        {
+            Assert.Equal(groups.Keys.Order(), s.Trees!.Keys.Order());
+            Assert.All(s.Trees, t => Assert.InRange(t.Value, t.Key == "esotiche" ? 0.35 : 0.7, t.Key == "esotiche" ? 0.35 : 1));
+        }
+        // fonti deboli: gli alberi ospiti tolgono al massimo circa il 5%
+        foreach (var s in AllSpecies.Where(s => s.Id is "brumale" or "macrosporum"))
+            Assert.All(s.Trees!.Where(t => t.Key != "esotiche"), t => Assert.True(t.Value >= 0.94));
+        var known = groups.Keys.ToHashSet();
+        Assert.All(Json.Read<List<Comune>>(Paths.Discover(null).ComuniFile).Where(c => c.Trees is not null), c =>
+        {
+            Assert.Subset(known, c.Trees!.Keys.ToHashSet());
+            Assert.InRange(c.Trees.Values.Sum(), 0.85, 1.05);
+        });
+    }
+
+    [Fact]
+    public void ComposizioneDeiBoschi_QuoteESogliaMinima()
+    {
+        Assert.Null(TartufoMap.Pipeline.Geo.TreePreparer.Mix(new Dictionary<string, int>(), 100));
+        Assert.Null(TartufoMap.Pipeline.Geo.TreePreparer.Mix(new Dictionary<string, int> { ["cerro"] = 1 }, 100));
+        Assert.Equal(new Dictionary<string, double> { ["cerro"] = 0.75, ["faggio"] = 0.25 },
+            TartufoMap.Pipeline.Geo.TreePreparer.Mix(new Dictionary<string, int> { ["faggio"] = 10, ["cerro"] = 30 }, 100));
+    }
 }

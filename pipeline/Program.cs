@@ -10,6 +10,8 @@ using TartufoMap.Pipeline.Sources;
 //   dotnet run --project pipeline -- landcover      copertura del suolo per comune (carte regionali) — una volta
 //   dotnet run --project pipeline -- soil           terreno per comune (carte geologiche/pedologiche) — una volta
 //   dotnet run --project pipeline -- grid           griglia di celle ~1 km con terreno, bosco, esposizione, acqua — una volta
+//   dotnet run --project pipeline -- chimica        calcare e pH dei suoli toscani — una volta
+//   dotnet run --project pipeline -- alberi         tipi di alberi dei boschi (Carta della Natura, ISPRA) — una volta
 //   dotnet run --project pipeline -- run            aggiornamento giornaliero (meteo + punteggi + JSON)
 // Opzioni: --wait (aspetta se si supera il limite orario Open-Meteo), --today=AAAA-MM-GG, --root=cartella
 
@@ -22,7 +24,7 @@ void Log(string msg) => Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] {msg}");
 var paths = Paths.Discover(Opt("root"));
 var today = Opt("today") is { } t ? DateOnly.Parse(t, CultureInfo.InvariantCulture) : DateOnly.FromDateTime(DateTime.Now);
 
-using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+using var http = new HttpClient(new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.All }) { Timeout = TimeSpan.FromMinutes(3) };
 http.DefaultRequestHeaders.UserAgent.ParseAdd("TartufoMap/0.1");
 var client = new OpenMeteoClient(http, wait, Log);
 
@@ -46,6 +48,10 @@ switch (command)
 
     case "chimica":
         new SoilChemistry(Log).Run(paths);
+        break;
+
+    case "alberi":
+        await new TreePreparer(http, Log).RunAsync(paths);
         break;
 
     case "run":
@@ -95,7 +101,7 @@ switch (command)
     }
 
     default:
-        Console.Error.WriteLine($"Comando sconosciuto: {command}. Usa 'prepare', 'landcover', 'soil' o 'run'.");
+        Console.Error.WriteLine($"Comando sconosciuto: {command}. Usa 'prepare', 'landcover', 'soil', 'grid', 'chimica', 'alberi' o 'run'.");
         return 1;
 }
 return 0;

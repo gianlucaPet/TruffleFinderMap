@@ -38,6 +38,7 @@ pipeline/ (.NET 10)  ── ogni notte ──►  web/public/data/*.json  ──
 6. **Punteggio** (`pipeline/Scoring/ScoringEngine.cs`): `punteggio = habitat × meteo`, poi ridotto dall'app secondo il periodo (vedi sotto).
    - **Habitat** = quota adatta × (0,25 × terreno utilizzabile + 0,75 × bosco simbionte) × (0,4 + 0,6 × terreno adatto) × (0,90 + 0,10 × zona nota). Zona nota vale 1 dove il tartufo è presente, 0,5 dove una carta dice solo "terreno adatto".
      - Terreno utilizzabile = tutto tranne aree urbane, acque, spiagge, rocce nude e ghiacciai: lì l'habitat va a zero.
+     - Il bosco viene poi moltiplicato per il tipo di alberi: media dei pesi `trees` in `species.json` sulla composizione dei boschi (vedi passo 16).
      - Il bosco è pieno quando le piante simbionti pesate coprono almeno il 35% della superficie (`hostClasses` in `species.json`; per bianco e nero liscio `fullCover` 20%, perché vivono in strisce di bosco lungo fossi e golene). "Colture con spazi naturali" (243) conta in parte: nella CORINE dell'Umbria lì dentro finiscono i boschetti.
      - Nelle zone da 1 km "zona nota" è la quota di celle in comuni noti entro circa 2 km, così il confine comunale non crea un gradino.
      - Acqua (fattore `topo`): piena con il 30% della cella vicino a torrenti; fossi e vallecole minori valgono fino a 0,7.
@@ -63,6 +64,7 @@ dotnet run --project pipeline -- landcover      # bosco per comune (una volta, s
 dotnet run --project pipeline -- grid           # zone da 1 km (una volta, dopo landcover e soil)
 dotnet run --project pipeline -- soil           # terreno per comune (una volta, servono gli archivi in .cache/soil)
 dotnet run --project pipeline -- chimica        # calcare e pH in Toscana (una volta, dopo grid)
+dotnet run --project pipeline -- alberi         # tipi di alberi dei boschi (una volta, dopo grid, scarica circa 200 MB compressi)
 dotnet run --project pipeline -- run --wait     # meteo + punteggi → web/public/data
 
 # webapp
@@ -115,7 +117,7 @@ L'obiettivo è evidenziare i posti dove ci sono le condizioni di cui ogni tartuf
 
 - [x] **14. Terreno vero in Toscana**: calcare e pH dalla carta dei suoli, accanto al tipo di roccia. Per Umbria e Marche non abbiamo trovato dati scaricabili: resta la roccia.
 - [x] **15. Acqua trattenuta secondo il terreno**: misurata, non serve. I suoli toscani trattengono quasi tutti la stessa acqua (vedi sotto).
-- [ ] **16. Boschi più precisi**: provata la carta Copernicus a 10 m sulle tartufaie umbre, non distingue meglio di quella attuale. Da rivedere solo per le Marche.
+- [x] **16. Tipi di alberi**: roverella, cerro, leccio, castagno, pioppi… dalla Carta della Natura di ISPRA, nelle tre regioni. Prima ogni bosco di latifoglie valeva uguale.
 - [x] **17. Zone note**: dove una carta dice solo "terreno adatto" la riduzione è del 5%, a metà tra nota (0%) e fuori elenco (10%).
 
 **Capire se la mappa ci prende**
@@ -150,6 +152,10 @@ Cose che funzionano ma non convincono del tutto, messe da parte per dopo.
 | 8 | Nelle Marche la posizione dei boschi resta quella del 2007 | una carta regionale più recente, se esce |
 | 8 | Circa un terzo del bosco 2007 non è bosco in CORINE (boschi piccoli, arbusteti, zone miste): il tipo è stimato dal resto del comune | inventario forestale regionale |
 | 8 | Arbusteti, prati, vigneti e uliveti delle Marche hanno ancora una ripartizione tipica | stesso metodo del bosco |
+| 16 | I pesi degli alberi vengono dalla letteratura sulle piante ospiti, non da misure di raccolta. Per brumale e nero liscio le fonti sono deboli | confronto con i ritrovamenti |
+| 16 | In Umbria la carta ISPRA sembra segnare troppo cerro e poca roverella; nelle Marche i boschi di fiume sono circa il doppio dell'inventario forestale; il nocciolo quasi non compare | Carta Forestale d'Italia 2020 (CREA), solo su richiesta |
+| 16 | In Toscana la carta è 1:50.000 e del 2019, in Umbria e Marche 1:25.000: i boschetti piccoli mancano | la stessa |
+| 8 | Due fonti scaricate anni fa non rispondono più senza accesso: CORINE della Regione Umbria e, a volte, CLC 2018 dell'EEA. I dati già calcolati sono nel repo | servono solo per rifare `landcover` da zero |
 | 12 | La media vera del giorno è stimata: semisomma di minima e massima meno uno scarto medio del mese | usare la media vera dove c'è (Marche) |
 | 20 | Tra due riquadri di pioggia vicini il punteggio può fare un gradino: di solito 3–5 punti di meteo, oltre 20 in un caso su 16 | interpolare tra i riquadri |
 | 21 | Gelate: le soglie (−5 e −12 °C, media delle 3 notti più fredde) sono una nostra stima; la temperatura è dell'aria, non del suolo | studi sul gelo nel terreno |
@@ -295,6 +301,44 @@ Calcolata da argilla, sabbia e sostanza organica di 138 tipi di suolo toscani (f
 ### La mappa riconosce le tartufaie vere? (passo 18)
 
 50 tartufaie naturali di nero pregiato rilevate in Umbria nel 1985–88 (atti del congresso di Spoleto 1988). Le loro zone hanno in media un habitat migliore di 80 zone umbre su 100, e nessuna cade tra le 25 peggiori. Pesano soprattutto terreno (81) e bosco (72). I punti non sono nel repo: il sito che li pubblica ammette solo l'uso personale.
+
+### Tipi di alberi (passo 16)
+
+Ogni tartufo vive attaccato alle radici di certe piante. Finora la mappa sapeva solo "latifoglie" o "conifere": un castagneto valeva come un querceto.
+
+- **Fonte:** ISPRA, [Carta della Natura](https://www.isprambiente.gov.it/it/servizi/sistema-carta-della-natura), carte degli habitat, CC BY 4.0, dati rielaborati. Marche (1:25.000): Papallo O., Bagnaia R., Bianco P.M., Ceralli D., 2022. Umbria (1:25.000): Papallo O., Bianco P.M., Cardillo A., 2025. Toscana (1:50.000): Casella L., Angelini P., Bianco P.M., Papallo O., 2019.
+- **Metodo** (`TreePreparer.cs`, gruppi in `alberi.json`): la composizione dei boschi di ogni zona, su 100 punti. Dove c'è bosco e quanto lo dicono ancora le carte regionali. Con meno del 2% di bosco nella carta ISPRA vale la composizione del comune.
+- **Pesi**, fissati dalle fonti prima di fare le prove e mai ritoccati per farle venire meglio, tranne quello di robinia e olmi (0 all'inizio; con 0,35 le prove danno lo stesso risultato, e in quei boschi qualche quercia c'è). 1 = pianta ospite principale, 0,9 secondaria, 0,8 occasionale, 0,7 nessuna prova nei boschi del Centro Italia. L'effetto è dimezzato per scelta (il minimo delle fonti sarebbe 0,4), e per brumale e nero liscio, che hanno fonti deboli, gli alberi ospiti tolgono al massimo circa il 5% del punteggio.
+
+| | bianco pregiato | nero pregiato | Bianchetto (marzuolo) | Scorzone (tartufo estivo) | uncinato (scorzone autunnale) | nero invernale (brumale) | nero liscio |
+|---|---|---|---|---|---|---|---|
+| Roverella | 1 | 1 | 0,9 | 1 | 0,9 | 1 | 0,97 |
+| Cerro, farnetto, rovere | 1 | 0,85 | 0,8 | 0,9 | 0,95 | 0,97 | 0,99 |
+| Leccio | 0,8 | 0,95 | 0,85 | 0,9 | 0,8 | 0,97 | 0,94 |
+| Carpini, orniello, aceri | 0,95 | 0,9 | 0,8 | 0,9 | 1 | 0,98 | 0,98 |
+| Castagno | 0,7 | 0,75 | 0,7 | 0,7 | 0,7 | 0,94 | 0,94 |
+| Faggio | 0,8 | 0,7 | 0,7 | 0,8 | 0,95 | 0,96 | 0,94 |
+| Pioppi, salici, ontani | 1 | 0,7 | 0,8 | 0,75 | 0,75 | 0,96 | 1 |
+| Pini mediterranei | 0,7 | 0,8 | 1 | 0,8 | 0,7 | 0,96 | 0,94 |
+| Altre conifere | 0,7 | 0,8 | 0,9 | 0,9 | 0,9 | 0,96 | 0,96 |
+| Sughera | 0,7 | 0,7 | 0,7 | 0,7 | 0,7 | 0,94 | 0,94 |
+| Piantagioni | 0,75 | 0,7 | 0,7 | 0,7 | 0,7 | 0,94 | 0,94 |
+| Boschi misti di forra | 0,8 | 0,8 | 0,75 | 0,8 | 0,8 | 0,96 | 0,96 |
+| Robinia, ailanto, olmi | 0,35 | 0,35 | 0,35 | 0,35 | 0,35 | 0,35 | 0,35 |
+
+- **Fonti dei pesi:** [Emilia-Romagna 2020](https://italianmycology.unibo.it/article/view/10832), [revisione sul bianco 2023](https://link.springer.com/article/10.1007/s00572-023-01120-w), [Italian Journal of Mycology 2022](https://italianmycology.unibo.it/article/download/15348/14851), [Appennino 2017](https://doi.org/10.6092/issn.2531-7342/7287), [Taburno 2024](https://doi.org/10.3390/jof10040275), [guida della Regione Abruzzo](https://trasparenza.regione.abruzzo.it/system/files/servizi-erogati/1095/guida-esame-tesserino-tartufi.pdf). Sotto castagno non abbiamo trovato nessuna tartufaia naturale documentata nel Centro Italia: possibile, non provato.
+- **Prova:** quanto spesso un comune in zona nota ha un habitat migliore di uno fuori elenco (50% = caso). In media, su 13 coppie specie–regione, dall'80,0% all'81,9%: 12 salgono, una resta quasi uguale.
+
+| | Toscana | Umbria | Marche |
+|---|---|---|---|
+| Bianco | 75 → 77 | 81 → 82 | 80 → 83 |
+| Nero pregiato | – | 73 → 73 | 90 → 90 |
+| Bianchetto | 70 → 75 | – | 79 → 81 |
+| Scorzone | 71 → 73 | 72 → 77 | 90 → 91 |
+| Uncinato | 89 → 91 | 81 → 84 | 90 → 90 |
+
+- **È un caso?** Mescolando i pesi a caso tra gli alberi 60 volte, la media peggiora e nessuna combinazione fa meglio di quella delle fonti. Le tartufaie umbre del nero passano da 78,4 a 79,0 su 100, quelle del bianco da 55,4 a 55,9.
+- **Effetto:** i punteggi scendono in media di 1–5 punti, fino a 17 nei comuni dei castagneti (Garfagnana, Lunigiana) e fino a circa 40 nelle singole zone di robinia e olmi. Nessuno sale.
 
 ### Tipo di bosco nelle Marche (passo 8)
 

@@ -39,6 +39,8 @@ export interface Species {
   soilClasses?: Record<string, number>;
   /** Quanto va bene ogni classe di calcare e pH; manca dove le fonti sono deboli. */
   soilChem?: Record<string, number>;
+  /** Quanto ogni gruppo di alberi ospita la specie (0–1). */
+  trees?: Record<string, number>;
   topo?: Record<string, number>;
   /** Copertura di bosco simbionte che vale "piena" (default 0,35). */
   fullCover?: number;
@@ -94,6 +96,8 @@ export interface ComuneDetail {
   soilSource?: string | null;
   /** Quota di suolo per classe di calcare e pH (solo Toscana). */
   soilChem?: Record<string, number> | null;
+  /** Composizione dei boschi per gruppo di alberi (somma 1). */
+  trees?: Record<string, number> | null;
   weather: {
     months: string[];
     rain: number[];

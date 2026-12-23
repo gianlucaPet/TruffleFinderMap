@@ -175,12 +175,12 @@ public sealed class GridPreparer(Action<string> log)
             };
         });
 
-        // calcare e pH vengono dal comando 'chimica': non perderli rifacendo le celle
+        // calcare e pH vengono dal comando 'chimica', gli alberi da 'alberi': non perderli rifacendo le celle
         var gridFile = Path.Combine(paths.StaticDir, "grid.json");
         if (File.Exists(gridFile))
         {
-            var chem = Json.Read<GridFile>(gridFile).Cells.Where(x => x.Ch is not null).ToDictionary(x => (x.I, x.J), x => x.Ch);
-            foreach (var x in result) x.Ch = chem.GetValueOrDefault((x.I, x.J));
+            var old = Json.Read<GridFile>(gridFile).Cells.ToDictionary(x => (x.I, x.J));
+            foreach (var x in result) if (old.TryGetValue((x.I, x.J), out var o)) (x.Ch, x.Tr) = (o.Ch, o.Tr);
         }
         Json.Write(gridFile, new GridFile
         {

@@ -84,7 +84,11 @@ public sealed class MarcheForest
         !cls.ContainsKey(Wood) ? cls : TypeAt(x, y) ?? (_mix.TryGetValue(comune, out var m) ? m : Typical);
 
     /// <summary>Poligoni CLC (codice e anelli) dalle pagine GeoJSON compresse in cache.</summary>
-    public static IEnumerable<(string Code, double[][] Rings)> ReadClcPages(string dir, string pattern, string field)
+    public static IEnumerable<(string Code, double[][] Rings)> ReadClcPages(string dir, string pattern, string field) =>
+        ReadPages(dir, pattern, field).Where(p => p.Code.Length == 3);
+
+    /// <summary>Poligoni (codice e anelli) dalle pagine GeoJSON compresse in cache.</summary>
+    public static IEnumerable<(string Code, double[][] Rings)> ReadPages(string dir, string pattern, string field)
     {
         foreach (var file in Directory.GetFiles(dir, pattern).Order())
         {
@@ -95,7 +99,7 @@ public sealed class MarcheForest
             {
                 var code = f.GetProperty("properties").GetProperty(field).GetString();
                 var g = f.GetProperty("geometry");
-                if (code is not { Length: 3 } || g.ValueKind != JsonValueKind.Object) continue;
+                if (code is null || g.ValueKind != JsonValueKind.Object) continue;
                 var coords = g.GetProperty("coordinates");
                 IEnumerable<JsonElement> polys = g.GetProperty("type").GetString() == "MultiPolygon" ? coords.EnumerateArray() : [coords];
                 yield return (code, polys.SelectMany(p => p.EnumerateArray())

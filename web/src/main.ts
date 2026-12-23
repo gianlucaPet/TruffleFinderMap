@@ -3,7 +3,7 @@ import type { GeoJSONSource, MapGeoJSONFeature } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import { bindChartTips, rainChart } from './chart';
-import { cellBounds, cellName, cellScore, cellsGeoJson, loadCellDetails, loadGrid, loadGridSpecies, type GridMeta, type GridSpecies, knownShare, usable, soilScore } from './grid';
+import { cellBounds, cellName, cellScore, cellsGeoJson, loadCellDetails, loadGrid, loadGridSpecies, type GridMeta, type GridSpecies, knownShare, usable, soilScore, treeFactor } from './grid';
 import { fetchLiveRain } from './live';
 import { MEASURED, rainGap, windowSource } from './source';
 import { computeMicro, MICRO_WANTS } from './microhabitat';
@@ -622,7 +622,7 @@ async function renderCellSheet(k: number) {
 
   const alt = cd.e.reduce((a, e) => a + trapezoid(e, sp.altitude), 0) / cd.e.length;
   const lc = cd.lc ?? d.landCover ?? null;
-  const cover = lc ? Math.min(1, Object.entries(sp.hostClasses).reduce((a, [c, wt]) => a + (lc[c] ?? 0) * wt, 0) / (sp.fullCover ?? 0.35)) : 0.6;
+  const cover = lc ? Math.min(1, Object.entries(sp.hostClasses).reduce((a, [c, wt]) => a + (lc[c] ?? 0) * wt, 0) / (sp.fullCover ?? 0.35)) * treeFactor(cd.tr ?? d.trees, sp) : 0.6 * treeFactor(cd.tr ?? d.trees, sp);
   const free = usable(lc);
   const so = cd.so ?? d.soil ?? null;
   const chem = cd.ch ?? d.soilChem ?? null;
@@ -655,7 +655,7 @@ async function renderCellSheet(k: number) {
     ${section('dove', '📍', 'Dove andare', '', inSeason ? '<div id="micro-box"><p class="muted">Calcolo versanti e valloni…</p></div>' : centerBtn(k))}
     ${inSeason ? section('zona', '⛰️', 'Zona', 'quota, bosco, terreno, esposizione', `<ul class="why">
       ${row(cls(alt, 0.6, 0.3), 'Quota', `quota adatta sul ${pct(alt)} della zona (ideale ${sp.altitude.optLo}–${sp.altitude.optHi} m)`, alt)}
-      ${row(cls(cover, 0.6, 0.3), 'Bosco', (hosts.length ? 'adatti alla specie: ' + hosts.map(([c, f]) => `${CLC_LABEL[c] ?? c} ${pct(f)}`).join(', ') : 'nessun bosco adatto alla specie in questa zona') + (free < 0.9 ? `<br><small class="muted">${pct(1 - free)} della zona è città, acqua o roccia: lì niente tartufi</small>` : ''), cover)}
+      ${row(cls(cover, 0.6, 0.3), 'Bosco', (hosts.length ? 'adatti alla specie: ' + hosts.map(([c, f]) => `${CLC_LABEL[c] ?? c} ${pct(f)}`).join(', ') : 'nessun bosco adatto alla specie in questa zona') + (hosts.length ? treeText(cd.tr ?? d.trees, sp, !cd.tr) : '') + (free < 0.9 ? `<br><small class="muted">${pct(1 - free)} della zona è città, acqua o roccia: lì niente tartufi</small>` : ''), cover)}
       ${row(cls(soil, 0.6, 0.3), 'Terreno', so ? Object.entries(so).filter(([, f]) => f >= 0.05).map(([c, f]) => { const wt = sp.soilClasses?.[c] ?? 0; return `<span class="soil-${wt >= 0.7 ? 'ok' : wt >= 0.4 ? 'mid' : 'ko'}">${SOIL_LABEL[c] ?? c} ${pct(f)}</span>`; }).join(', ') + chemText(chem, sp) : 'non disponibile', soil)}
       ${row(cls(topo, 0.85, 0.7), 'Esposizione e acqua', `esposizione: ${aspectTxt(cd)} · pendenza media ${cd.sl}° · vicino a corsi d'acqua ${pct(cd.wa)}${cd.im ? ` · fossi e vallecole ${pct(cd.im)}` : ''}${topoWanted ? `<br><small class="muted">la specie preferisce: ${topoWanted}</small>` : ''}`, topo)}
     </ul>
@@ -942,6 +942,20 @@ async function renderSheet(id: string) {
   bindSheet(body);
 }
 
+const TREE_LABEL: Record<string, string> = {
+  roverella: 'roverella', cerro: 'cerro', leccio: 'leccio', sughera: 'sughera', carpini: 'carpini, orniello e aceri', castagno: 'castagno', faggio: 'faggio',
+  ripariale: 'pioppi, salici e ontani', pini: 'pini mediterranei', conifere: 'altre conifere', esotiche: 'robinia, ailanto e olmi', piantagioni: 'piantagioni', misti: 'boschi misti di forra',
+};
+
+/** Quali alberi ci sono nei boschi, colorati secondo la specie. fromComune = la zona ha pochissimo bosco, vale la media del comune. */
+function treeText(trees: Record<string, number> | null | undefined, sp: Species, fromComune = false): string {
+  if (!trees || !sp.trees) return '';
+  return `<br>alberi${fromComune ? ' (media dei boschi del comune)' : ''}: ${Object.entries(trees).filter(([, f]) => f >= 0.05).map(([t, f]) => {
+    const w = sp.trees![t] ?? 0;
+    return `<span class="soil-${w >= 0.9 ? 'ok' : w >= 0.5 ? 'mid' : 'ko'}">${TREE_LABEL[t] ?? t} ${Math.round(f * 100)}%</span>`;
+  }).join(', ')}`;
+}
+
 const CHEM_LABEL: Record<string, string> = { calcareo: 'calcareo', pococalcare: 'poco calcareo', neutro: 'senza calcare', subacido: 'leggermente acido', acido: 'acido' };
 
 /** Calcare e pH del suolo (Toscana), colorati secondo la specie; niente per le specie senza fonti. */
@@ -1055,7 +1069,7 @@ function habitatRows(d: ComuneDetail, sp: Species, h: ComuneDetail['species'][st
       .filter(([, v]) => v >= 0.005)
       .sort((a, b) => b[1] - a[1]);
     const woods = ['311', '312', '313', '324'].reduce((a, k) => a + (d.landCover![k] ?? 0), 0);
-    cover = (hosts.length ? 'adatti alla specie: ' + hosts.map(([k, v]) => `${CLC_LABEL[k] ?? k} ${pct(v)}`).join(', ') : 'nessun bosco adatto alla specie')
+    cover = (hosts.length ? 'adatti alla specie: ' + hosts.map(([k, v]) => `${CLC_LABEL[k] ?? k} ${pct(v)}`).join(', ') : 'nessun bosco adatto alla specie') + (hosts.length ? treeText(d.trees, sp) : '')
       + `<br><small class="muted">boschi e arbusteti in tutto: ${pct(woods)} del comune${d.landCoverSource ? ' · ' + esc(d.landCoverSource) : ''}</small>`;
   }
   const cc = cls(h.cover, 0.6, 0.3);

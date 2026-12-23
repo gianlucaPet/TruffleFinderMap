@@ -1,0 +1,18 @@
+{
+  "_note": "Gruppi di alberi e codici degli habitat (CORINE Biotopes) nella Carta della Natura di ISPRA. cerro = anche farnetto e rovere; carpini = carpino nero e bianco, orniello, aceri; ripariale = pioppi, salici, ontani e farnia di pianura; pini = pini mediterranei, anche sulle dune; conifere = rimboschimenti e abetine; esotiche = robinia, ailanto e anche gli olmi: non formano micorrize con i tartufi, ma nei loro boschi c'è spesso qualche altra pianta.",
+  "groups": {
+    "roverella": ["41.731","41.732"],
+    "cerro": ["41.741","41.7511","41.7512","41.59","41.7513"],
+    "leccio": ["45.31","45.32"],
+    "sughera": ["45.21"],
+    "carpini": ["41.81","41.88_m","41.28","41.2D_n"],
+    "castagno": ["41.9","83.12"],
+    "faggio": ["41.17"],
+    "ripariale": ["44.61","44.13","44.14","44.63","44.513","44.9","41.D","44.11","44.12","44.21","44.3","44.4","44.91","44.92"],
+    "pini": ["42.82","42.83","42.84","16.29"],
+    "conifere": ["42.G_n","42.11_m","83.31_m","42.242"],
+    "esotiche": ["41.L_n","44.D2_n","4D_n","41.F1","44.62"],
+    "piantagioni": ["83.325_m","83.321"],
+    "misti": ["41.4"]
+  }
+}

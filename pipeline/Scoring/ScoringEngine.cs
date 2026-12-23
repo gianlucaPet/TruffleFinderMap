@@ -49,9 +49,17 @@ public static class ScoringEngine
         ? DefaultCover
         : Math.Clamp(s.HostClasses.Sum(h => lc.GetValueOrDefault(h.Key) * h.Value) / (s.FullCover ?? FullCoverFraction), 0, 1);
 
-    /// <summary>Fattore di uso del suolo: un fondo sul terreno utilizzabile più il bosco simbionte (0 in città o sull'acqua).</summary>
-    public static double CoverFactor(IReadOnlyDictionary<string, double>? lc, Species s) =>
-        OpenGround * Usable(lc) + (1 - OpenGround) * Cover(lc, s);
+    /// <summary>
+    /// Quanto gli alberi del bosco ospitano la specie, 0–1: media dei pesi di trees sulla composizione dei boschi.
+    /// 1 se la composizione non è nota: resta il solo bosco di latifoglie o conifere.
+    /// </summary>
+    public static double TreeFactor(IReadOnlyDictionary<string, double>? trees, Species s) =>
+        trees is null || s.Trees is null || trees.Values.Sum() is not (> 0 and var all) ? 1
+            : Math.Clamp(trees.Sum(t => t.Value * s.Trees.GetValueOrDefault(t.Key)) / all, 0, 1);
+
+    /// <summary>Fattore di uso del suolo: un fondo sul terreno utilizzabile più il bosco simbionte (0 in città o sull'acqua), corretto per il tipo di alberi.</summary>
+    public static double CoverFactor(IReadOnlyDictionary<string, double>? lc, Species s, IReadOnlyDictionary<string, double>? trees = null) =>
+        OpenGround * Usable(lc) + (1 - OpenGround) * Cover(lc, s) * TreeFactor(trees, s);
 
     /// <summary>
     /// Fattore "zona nota": 1 in zona tartufigena nota, 0,90 fuori; known = quota 0–1 di zona nota nei dintorni,
@@ -78,13 +86,13 @@ public static class ScoringEngine
             : c.Elevations.Average(e => Trapezoid(e, s.Altitude));
 
         bool coverEstimated = c.LandCover is null;
-        double cover = Cover(c.LandCover, s);
+        double cover = Cover(c.LandCover, s) * TreeFactor(c.Trees, s);
 
         bool soilEstimated = c.Soil is null || s.SoilClasses is null;
         double soil = Soil(c.Soil, c.SoilChem, s);
 
         bool known = c.IsKnownFor(s.Id);
-        double score = alt * CoverFactor(c.LandCover, s) * (0.4 + 0.6 * soil) * KnownFactor(c.KnownLevel(s.Id));
+        double score = alt * CoverFactor(c.LandCover, s, c.Trees) * (0.4 + 0.6 * soil) * KnownFactor(c.KnownLevel(s.Id));
         return new HabitatResult(Math.Round(score, 3), Math.Round(alt, 3), Math.Round(cover, 3), known, coverEstimated,
             Math.Round(soil, 3), soilEstimated);
     }
@@ -139,7 +147,7 @@ public static class ScoringEngine
         var lc = g.Lc ?? c.LandCover;
         var so = g.So ?? c.Soil;
         double soil = Soil(so, g.Ch ?? c.SoilChem, s);
-        return alt * CoverFactor(lc, s) * (0.4 + 0.6 * soil) * Topo(g, s) * KnownFactor(known ?? c.KnownLevel(s.Id));
+        return alt * CoverFactor(lc, s, g.Tr ?? c.Trees) * (0.4 + 0.6 * soil) * Topo(g, s) * KnownFactor(known ?? c.KnownLevel(s.Id));
     }
 
     /// <summary>

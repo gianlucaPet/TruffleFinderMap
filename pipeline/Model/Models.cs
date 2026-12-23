@@ -50,7 +50,9 @@ public sealed record Species(
     double? FullCover = null,
     Dictionary<string, LegalPeriod[]>? Legal = null,
     // quanto va bene ogni classe di calcare e pH (0–1); null = fonti troppo deboli, non si usa
-    Dictionary<string, double>? SoilChem = null);
+    Dictionary<string, double>? SoilChem = null,
+    // quanto ogni gruppo di alberi ospita la specie (0–1), vedi TreePreparer
+    Dictionary<string, double>? Trees = null);
 
 /// <summary>Periodo di raccolta consentito: MM-GG oppure "last-sun-MM" (ultima domenica del mese); To prima di From = passa l'anno.</summary>
 public sealed record LegalPeriod(string From, string To, string? Note = null);
@@ -92,6 +94,8 @@ public sealed class Comune
     public string? SoilSource { get; set; }
     /// <summary>Quota di suolo per classe di calcare e pH (solo Toscana, vedi SoilChemistry).</summary>
     public Dictionary<string, double>? SoilChem { get; set; }
+    /// <summary>Composizione dei boschi per gruppo di alberi (somma 1). Null = quasi niente bosco.</summary>
+    public Dictionary<string, double>? Trees { get; set; }
 
     /// <summary>Indicato solo da carte di vocazione: terreno adatto, presenza non accertata.</summary>
     public bool IsVocationOnly(string speciesId) =>
@@ -183,6 +187,8 @@ public sealed class GridCell
     public Dictionary<string, double>? So { get; init; }
     /// <summary>Quota di suolo per classe di calcare e pH (solo Toscana, vedi SoilChemistry).</summary>
     public Dictionary<string, double>? Ch { get; set; }
+    /// <summary>Composizione dei boschi per gruppo di alberi (somma 1, vedi TreePreparer). Null = quasi niente bosco.</summary>
+    public Dictionary<string, double>? Tr { get; set; }
     /// <summary>Indice della località abitata più vicina in GridFile.Localities (-1 = nessuna entro 6 km).</summary>
     public int Loc { get; init; } = -1;
 }
