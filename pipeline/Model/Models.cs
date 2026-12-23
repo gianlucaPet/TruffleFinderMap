@@ -93,6 +93,9 @@ public sealed class Comune
     public bool IsVocationOnly(string speciesId) =>
         KnownBy.TryGetValue(speciesId, out var by) && by.All(x => x.Vocation);
 
+    /// <summary>1 = presenza nota, 0,5 = solo carta di vocazione, 0 = non è negli elenchi.</summary>
+    public double KnownLevel(string speciesId) => !IsKnownFor(speciesId) ? 0 : IsVocationOnly(speciesId) ? 0.5 : 1;
+
     public bool IsKnownFor(string speciesId) =>
         KnownSpecies.Contains("*") || KnownSpecies.Contains(speciesId);
 }
@@ -148,6 +151,8 @@ public sealed class GridFile
     public List<GridCell> Cells { get; init; } = [];
     /// <summary>Quota (m) del punto di ogni cella meteo fine, per correggere la temperatura in base alla quota della cella.</summary>
     public Dictionary<string, double>? WeatherElev { get; init; }
+
+    public (double Lat, double Lon) Center(GridCell g) => (Lat0 + (g.J + 0.5) * Dlat, Lon0 + (g.I + 0.5) * Dlon);
 }
 
 public sealed class GridCell

@@ -10,7 +10,9 @@ export interface GridMeta {
 
 export interface GridSpecies { h: Uint8Array; weather: Record<string, number[]>; wcells: string[]; v?: string }
 
-export interface CellDetail { k: number; e: number[]; sl: number; su: number; no: number; fl: number; wa: number; im?: number; ea?: number; we?: number; lc: Record<string, number> | null; so: Record<string, number> | null }
+export interface CellDetail { k: number; e: number[]; sl: number; su: number; no: number; fl: number; wa: number; im?: number; ea?: number; we?: number; lc: Record<string, number> | null; so: Record<string, number> | null;
+  /** Pioggia della zona se è lontana dal centro del comune (altrimenti vale quella del comune): mesi da from in poi e 12 medie storiche. */
+  r?: { from: string; mm: number[]; normal: number[] } }
 
 function bytes(b64: string): Uint8Array {
   const s = atob(b64);
@@ -66,7 +68,7 @@ export function cellName(g: GridMeta, k: number, comuneName: string): string {
 
 /** Quota 0–1 di celle in comuni con presenza nota entro 2 celle (~2 km): come nella pipeline, sfuma il confine comunale. */
 let cellIndex: Map<number, number> | null = null;
-export function knownShare(g: GridMeta, k: number, known: Set<string>): number {
+export function knownShare(g: GridMeta, k: number, known: Set<string>, vocation: Set<string> = new Set()): number {
   if (!cellIndex) {
     cellIndex = new Map();
     for (let q = 0; q < g.n; q++) cellIndex.set(g.i[q] * 100000 + g.j[q], q);
@@ -77,7 +79,8 @@ export function knownShare(g: GridMeta, k: number, known: Set<string>): number {
       const q = cellIndex.get((g.i[k] + di) * 100000 + g.j[k] + dj);
       if (q === undefined) continue;
       n++;
-      if (known.has(g.comuni[g.c[q]])) yes++;
+      const id = g.comuni[g.c[q]];
+      if (known.has(id)) yes += vocation.has(id) ? 0.5 : 1;
     }
   return n ? yes / n : 0;
 }

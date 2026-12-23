@@ -36,7 +36,7 @@ pipeline/ (.NET 10)  ── ogni notte ──►  web/public/data/*.json  ──
 
    Il meteo è calcolato su celle da 0,25° (circa 25 km); la climatologia su celle da 0,5°, poi allineata al punto della cella fine con i mesi osservati (temperatura per intero, pioggia per metà): i due punti possono stare a quote molto diverse. Le temperature di ogni comune e di ogni zona da 1 km vengono poi riportate alla loro quota (−0,55 °C ogni 100 m la media, −0,45 la minima, fasce da 100 m). Tutto resta in cache in `pipeline/.cache`.
 6. **Punteggio** (`pipeline/Scoring/ScoringEngine.cs`): `punteggio = habitat × meteo`, poi ridotto dall'app secondo il periodo (vedi sotto).
-   - **Habitat** = quota adatta × (0,25 × terreno utilizzabile + 0,75 × bosco simbionte) × (0,4 + 0,6 × terreno adatto) × (0,90 + 0,10 × zona nota).
+   - **Habitat** = quota adatta × (0,25 × terreno utilizzabile + 0,75 × bosco simbionte) × (0,4 + 0,6 × terreno adatto) × (0,90 + 0,10 × zona nota). Zona nota vale 1 dove il tartufo è presente, 0,5 dove una carta dice solo "terreno adatto".
      - Terreno utilizzabile = tutto tranne aree urbane, acque, spiagge, rocce nude e ghiacciai: lì l'habitat va a zero.
      - Il bosco è pieno quando le piante simbionti pesate coprono almeno il 35% della superficie (`hostClasses` in `species.json`; per bianco e nero liscio `fullCover` 20%, perché vivono in strisce di bosco lungo fossi e golene). "Colture con spazi naturali" (243) conta in parte: nella CORINE dell'Umbria lì dentro finiscono i boschetti.
      - Nelle zone da 1 km "zona nota" è la quota di celle in comuni noti entro circa 2 km, così il confine comunale non crea un gradino.
@@ -100,11 +100,39 @@ Un passo alla volta: si sviluppa, si prova, poi si passa al successivo.
 
 - [x] **7. Zone tartufigene da fonti ufficiali**: elenchi e carte regionali aggiunti alla lista a mano in `known_areas.json` (`official`), con la fonte nella scheda. Fuori elenco la riduzione scende dal 25% al 10%, perché le fonti sono parziali.
 - [x] **8. Tipo di bosco nelle Marche**: la carta del 2007 dice dove c'è bosco, CORINE Land Cover 2018 dice se è di latifoglie, conifere o misto. Prima il tipo era presunto uguale ovunque.
-- [ ] **9. Meteo a circa 9 km** (ERA5-Land): costa circa 5 volte le chiamate Open-Meteo, quindi il primo scaricamento va distribuito su più giorni.
+- [ ] **9. Meteo a circa 9 km**: rimandato, vedi punto 23.
 - [x] **10. Pioggia misurata, Toscana**: 387 pluviometri del Servizio Idrologico regionale al posto della pioggia stimata; temperature e previsioni restano di Open-Meteo, che fa anche da riserva.
 - [x] **11. Pioggia misurata, Umbria e Marche**: circa 260 pluviometri, storico ufficiale nel repo, raccolta automatica ogni notte e pioggia di oggi in diretta nella scheda.
 - [x] **12. Temperature misurate**: circa 460 termometri delle tre regioni, riportati alla quota; medie storiche e previsione stagionale corrette con le misure.
 - [x] **13. Acqua nel terreno**: bilancio giornaliero di pioggia ed evaporazione al posto dei giorni di fila senza pioggia, finestra estiva del nero pregiato giugno–agosto, e il caldo estivo non azzera più bianco e scorzone.
+
+### Da fare, in ordine
+
+L'obiettivo è evidenziare i posti dove ci sono le condizioni di cui ogni tartufo ha bisogno per crescere: viene prima ciò che dice **dove**, poi ciò che affina **quando**.
+
+**Il posto giusto**
+
+- [ ] **14. Terreno vero**: calcare, pH, sabbia e argilla al posto delle classi dedotte dalla roccia.
+- [ ] **15. Acqua trattenuta secondo il terreno**: la sabbia si asciuga prima dell'argilla (dipende dal 14).
+- [ ] **16. Boschi più precisi**, soprattutto nelle Marche.
+- [x] **17. Zone note**: dove una carta dice solo "terreno adatto" la riduzione è del 5%, a metà tra nota (0%) e fuori elenco (10%).
+
+**Capire se la mappa ci prende**
+
+- [ ] **18. Confronto con ritrovamenti veri**, comprese le uscite a vuoto.
+- [ ] **19. Rivedere le soglie** di pioggia, caldo e gelo (dopo il 18).
+
+**Meteo più preciso**
+
+- [x] **20. Pioggia per zona**: a oltre circa 4 km dal centro del comune (45% delle zone, in 401 comuni) vale la pioggia delle stazioni vicine alla zona, a riquadri di 8 km.
+- [x] **21. Gelo ripetuto**: media delle 3 notti più fredde al posto di una sola, perché il tartufo è protetto dal suolo. Restano conche e fondovalle.
+- [ ] **22. Stazioni**: doppioni tra reti uniti (Montedoglio, Scheggia, Bocca Serriola); su 467 termometri solo 2 stanno sempre oltre 2,5 °C dalle vicine (Illice, Candia Scurtarola: pendii caldi, tenuti). Restano le posizioni dubbie in Umbria.
+- [ ] **23. Meteo a circa 9 km** (ERA5-Land): ora che pioggia e temperature passate sono misurate serve a poco.
+
+**Nel tempo**
+
+- [ ] **24. Raccolta dati**: giorni mancanti dell'Umbria, aggiornamento annuale delle Marche, blocco di GitHub dopo 60 giorni senza modifiche.
+- [ ] **25. App**: il punteggio minimo vale anche per le classifiche (fatto); pioggia in diretta in Toscana.
 
 ### Da migliorare
 
@@ -113,27 +141,25 @@ Cose che funzionano ma non convincono del tutto, messe da parte per dopo.
 | Passo | Cosa non convince | Idea |
 |---|---|---|
 | tutti | I punteggi non sono mai stati confrontati con ritrovamenti veri | usare i ritrovamenti salvati nell'app, quando saranno abbastanza |
-| filtri | "Punteggio minimo" vale solo per la mappa, non per la classifica | decidere se applicarlo anche lì |
 | 4 | Nero pregiato nelle Marche: la deroga al confine con l'Abruzzo è solo una nota | serve l'elenco ufficiale dei comuni |
 | 6 | Le percentuali della curva sono una nostra stima; fonti deboli per bianchetto e nero liscio, incerta la fine di dicembre per il bianco | cercare dati di raccolta per settimana |
-| 7 | 40 comuni delle Marche hanno il punteggio pieno di una zona nota, ma la carta dice solo "terreno adatto" | riduzione del 5%, a metà tra nota (0%) e fuori elenco (10%) |
-| 7 | La carta delle Marche è del 2000 e la soglia di un terzo del territorio è una nostra scelta | chiedere ad AMAP carte più recenti, anche del bianco |
+| 7 | La carta delle Marche è del 2000 e la soglia di un terzo del territorio è una nostra scelta | chiedere ad AMAP la nuova carta del bianco, presentata a novembre 2025 |
+| 17 | La carta del bianco delle Marche è un'immagine allineata su 18 città (circa 0,6 km di errore, fino a 1,5 sulla costa sud): 20 comuni vicini alla soglia cambiano se la carta si sposta di 1 km. Stesso metodo sul nero: 54 comuni su 57 | il file originale della Regione |
 | 7 | Nessuna fonte ufficiale per scorzone, uncinato, brumale e nero liscio; per l'Umbria solo 15 comuni | chiedere le carte ad AFOR o alla Regione Umbria |
 | 8 | Nelle Marche la posizione dei boschi resta quella del 2007 | una carta regionale più recente, se esce |
 | 8 | Circa un terzo del bosco 2007 non è bosco in CORINE (boschi piccoli, arbusteti, zone miste): il tipo è stimato dal resto del comune | inventario forestale regionale |
 | 8 | Arbusteti, prati, vigneti e uliveti delle Marche hanno ancora una ripartizione tipica | stesso metodo del bosco |
 | 12 | La media vera del giorno è stimata: semisomma di minima e massima meno uno scarto medio del mese | usare la media vera dove c'è (Marche) |
 | 12 | Quote delle stazioni umbre prese dal modello del terreno; 7 hanno una posizione incerta (oltre 50 m di quota) | verificarle |
-| 12 | Gelate: decide una sola notte e tra −5 e −12 °C il punteggio scende in fretta | usare la media delle 3 notti più fredde |
+| 20 | Tra due riquadri di pioggia vicini il punteggio può fare un gradino: di solito 3–5 punti di meteo, oltre 20 in un caso su 16 | interpolare tra i riquadri |
+| 21 | Gelate: le soglie (−5 e −12 °C, media delle 3 notti più fredde) sono una nostra stima; la temperatura è dell'aria, non del suolo | studi sul gelo nel terreno |
 | 13 | Oltre 26 °C di media estiva non ci sono dati sul bianco: il minimo di 0,4 a 28 °C è una nostra stima | confronto con i ritrovamenti |
 | 13 | Nero pregiato: molta pioggia tra ottobre e novembre potrebbe ridurre il raccolto ([Büntgen 2019](https://iopscience.iop.org/article/10.1088/1748-9326/ab1880)). Per ora non cambia nulla: l'effetto è debole (circa −0,3), i dati italiani sono dell'Emilia e della Pianura Padana e altri studi non lo confermano | rivedere con dati dell'Italia centrale |
 | 13 | L'acqua nel terreno è uguale per tutti i suoli (riserva 75 mm) e non conosce ombra e falda | usare la carta dei suoli |
 | 13 | Il bilancio è provato su due soli anni e solo nelle Marche. Su un'intera estate segue le sonde come la pioggia, con cui è molto legato (0,93 tra i comuni): aggiunge poca informazione nuova | ripetere con più anni |
 | 13 | Nella media di una finestra una condizione in più attenua il peso della pioggia: vale per tutte le finestre con più condizioni | rivedere la formula insieme alle soglie di pioggia |
 | 13 | Scorzone: conterebbe lo scarto di temperatura dalla norma del posto, ma è misurato solo in Germania e Svizzera ([Steidinger 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9828532)) | dati italiani |
-| 12 | Un termometro sempre sbagliato non viene scoperto, perché è confrontato con il suo scarto abituale (es. Illice, +2,9 °C) | controllo sul valore assoluto |
 | 12 | La notte più fredda del mese ha ancora 1,4 °C di errore | tenere conto di conche e fondovalle |
-| 10 | Un solo valore di pioggia per comune: nei comuni grandi (es. Grosseto) le zone lontane dal centro possono essere diverse | calcolarla per gruppi di zone |
 | 11 | Le stazioni delle Marche che non sono su Meteo-Hub (circa 50 su 163) si fermano al 21/12/2026 | aggiungere ogni anno il nuovo annale o un'estrazione da SIRMIP |
 | 11 | GitHub sospende gli avvii notturni dopo 60 giorni senza modifiche al repo: oltre 10 giorni di fermo i dati di Umbria e Marche si perdono | riattivare il workflow quando arriva l'email di GitHub, o renderlo automatico |
 | 11 | Umbria: mancano i giorni 1–13 dicembre 2026, e a gennaio il file ufficiale riparte dall'anno nuovo | a inizio anno aggiornare `umbria.json` dallo storico regionale |
@@ -143,7 +169,6 @@ Cose che funzionano ma non convincono del tutto, messe da parte per dopo.
 | 11 | In Umbria l'errore sulla pioggia del mese è più alto (25%): meno stazioni e più distanti | verificare i pluviometri sospetti |
 | 11 | Marche: medie storiche ancora da Open-Meteo, lo storico misurato parte dal 2024 | convertire anche gli annali 2017–2023 |
 | 11 | La pioggia in diretta non c'è in Toscana | cercare una fonte aperta in tempo reale |
-| 11 | Una stazione presente sia nella rete umbra sia in quella marchigiana pesa doppio nella media | riconoscere i doppioni tra reti |
 | 10 | Le soglie di pioggia delle specie non sono state riviste con i dati misurati | confronto con i ritrovamenti |
 
 ### Pioggia misurata (passo 10)
@@ -250,6 +275,7 @@ Ricerca del 22/12/2026. Fonti usate:
 | Toscana | stesso allegato, litorale grossetano | bianchetto | 8 |
 | Umbria | [scheda regionale dei prodotti tradizionali](https://www.regione.umbria.it/documents/18/9035346/tartufon.pdf/561c1a71-1877-48e5-aa29-add3c2bcbe44) | nero pregiato | 15 |
 | Marche | [IPLA – Regione Marche, 2000](https://static.regione.marche.it/Portals/0/Agricoltura/foreste/cartografia/relazinventariomarche.doc), carta dell'attitudine, 1:250.000 | nero pregiato | 57 |
+| Marche | stessa carta, riprodotta in uno [studio sul metanodotto Recanati–Foligno](https://va.mite.gov.it/File/Documento/985810) (pag. 7) | bianco | 79 |
 
 - **Marche:** la carta è un'immagine senza coordinate dentro il documento. È stata allineata ai confini regionali (EPSG:32633, 114 m per pixel, scarto mediano circa 60 m) e sono stati presi i comuni con almeno un terzo del territorio in classe "buona" o "discreta". È vocazione del terreno, non presenza accertata: nel file ha `vocation`, e l'app scrive "terreno adatto" invece di "zona nota". Il documento non indica una licenza: nel progetto ci sono solo i nomi dei comuni ricavati.
 - **Lista a mano:** resta, perché copre zone che le fonti ufficiali non citano (es. bianchetto a San Miniato).

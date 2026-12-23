@@ -15,7 +15,7 @@ public sealed record WeatherSet(Dictionary<string, WeatherSeries> Series, Dictio
 /// celle "larghe" (0,5°) per la climatologia, che costa molte chiamate e si scarica una sola volta.
 /// </summary>
 public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<string> log, RainStations? stations = null,
-    TempStations? thermometers = null, IReadOnlyDictionary<string, double>? weatherElev = null)
+    TempStations? thermometers = null, GridFile? grid = null)
 {
     public const double FineStep = 0.25;
     public const double CoarseStep = 0.5;
@@ -40,6 +40,20 @@ public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<str
 
     /// <summary>Chiave della serie di un comune con pioggia misurata: cella meteo + comune.</summary>
     public static string ComuneKey(string cell, string comuneId) => $"{cell}#{comuneId}";
+
+    /// <summary>Lato (km) dei riquadri con una pioggia propria dentro un comune.</summary>
+    private const double RainTileKm = 8;
+
+    /// <summary>
+    /// Chiave della serie di una zona: quella del comune entro circa 4 km dal suo centro, altrimenti quella del riquadro
+    /// di 8 km in cui cade. comuneKey = chiave della serie del comune.
+    /// </summary>
+    public static string ZoneKey(string comuneKey, Comune c, GridFile grid, GridCell g)
+    {
+        var (lat, lon) = grid.Center(g);
+        int a = (int)Math.Round((lat - c.Lat) * 111.2 / RainTileKm), b = (int)Math.Round((lon - c.Lon) * 81 / RainTileKm);
+        return (a, b) == (0, 0) || !comuneKey.Contains('#') ? comuneKey : $"{comuneKey}.{a},{b}";
+    }
 
     /// <summary>Cella meteo di una serie (la parte prima di "#").</summary>
     public static string CellOf(string key) => key.Split('#')[0];
@@ -79,6 +93,7 @@ public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<str
         if (stations is not null) await stations.LoadAsync(today);
         if (thermometers is not null) await thermometers.LoadAsync(today, stations?.Archives ?? []);
 
+        var cellsOf = grid?.Cells.ToLookup(g => g.C);
         var result = new Dictionary<string, WeatherSeries>();
         var keyOf = new Dictionary<string, string>();
         var measured = new Dictionary<string, MeasuredRain>();
@@ -112,11 +127,21 @@ public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<str
                 }
                 keyOf[id] = ComuneKey(cell.Key, id);
                 result[keyOf[id]] = Series(i, bias.Apply(rain is null ? normals : WithMeasuredRain(normals, rain)), rain, temp, bias);
+
+                // comuni grandi: le zone lontane dal centro hanno la pioggia delle stazioni vicine a loro
+                if (rain is null || stations is null || cellsOf is null) continue;
+                foreach (var tile in cellsOf[id].GroupBy(g => ZoneKey(keyOf[id], c, grid!, g)).Where(t => t.Key != keyOf[id]))
+                {
+                    var points = tile.Select(grid!.Center).ToList();
+                    if (stations.At(points.Average(p => p.Lat), points.Average(p => p.Lon)) is { } near)
+                        result[tile.Key] = Series(i, bias.Apply(WithMeasuredRain(normals, near)), near, temp, bias);
+                }
             }
         }
         if (shifts.Count > 0)
             log($"Normali allineate ai punti meteo: {shifts.Count} celle, scarto di temperatura medio {shifts.Average(Math.Abs):0.0} °C, massimo {shifts.Max(Math.Abs):0.0} °C");
         if (stations is not null) log($"Pioggia misurata da stazioni vicine: {measured.Count} comuni su {comuni.Count}");
+        log($"Pioggia per zona nei comuni grandi: {result.Keys.Count(k => k.Split('#') is [_, var z] && z.Contains('.'))} riquadri in più");
         if (thermometers is not null && biases.Count > 0)
             log($"Temperature misurate da stazioni vicine: {temps.Count} comuni su {comuni.Count}, modello corretto in media di {biases.Average():+0.0;-0.0} °C (da {biases.Min():+0.0;-0.0} a {biases.Max():+0.0;-0.0})");
         return new WeatherSet(result, keyOf, measured, stations?.Suspects, temps);
@@ -124,7 +149,7 @@ public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<str
         // stimate alla quota media del comune, poi riportate al punto meteo: chi legge la serie la sposta di nuovo alla sua fascia di quota
         MeasuredTemp? TempAt(Comune c, string cell)
         {
-            if (thermometers is null || c.Elevations.Length == 0 || weatherElev?.TryGetValue(cell, out var refElev) != true) return null;
+            if (thermometers is null || c.Elevations.Length == 0 || grid?.WeatherElev?.TryGetValue(cell, out var refElev) != true) return null;
             double elev = c.Elevations.Average();
             var back = BandShift(Band(elev, refElev));
             return thermometers.At(c.Lat, c.Lon, elev) is { } t

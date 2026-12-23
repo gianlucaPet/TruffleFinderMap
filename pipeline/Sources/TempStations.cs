@@ -36,17 +36,20 @@ public sealed class TempStations(Paths paths, Action<string> log, IReadOnlyList<
 
     public async Task LoadAsync(DateOnly today, IEnumerable<(string Label, RainArchive Archive)> archives)
     {
-        var data = new List<(RainStation, double?[], double?[])>();
-        foreach (var (_, a) in archives)
-            data.AddRange(a.Stations.Where(s => s.Min?.Count > 0 && s.Max?.Count > 0)
-                .Select(s => (new RainStation(s.Id, s.Name, s.Lat, s.Lon, s.Elev), From(s.Min!, a.TempFrom), From(s.Max!, a.TempFrom))));
+        var all = new List<(RainStation Station, double?[] Min, double?[] Max, string Net)>();
+        foreach (var (label, a) in archives)
+            all.AddRange(a.Stations.Where(s => s.Min?.Count > 0 && s.Max?.Count > 0)
+                .Select(s => (new RainStation(s.Id, s.Name, s.Lat, s.Lon, s.Elev), From(s.Min!, a.TempFrom), From(s.Max!, a.TempFrom), label)));
         var loader = new StationLoader(paths, log, pause);
         foreach (var (min, max) in sources)
         {
             var mins = await loader.LoadAsync(min, "Temperature minime", today, FirstDay, MaxTime);
             var maxs = (await loader.LoadAsync(max, "Temperature massime", today, FirstDay, MaxTime)).ToDictionary(x => x.Station.Id, x => x.Values);
-            data.AddRange(mins.Where(x => maxs.ContainsKey(x.Station.Id)).Select(x => (x.Station, x.Values, maxs[x.Station.Id])));
+            all.AddRange(mins.Where(x => maxs.ContainsKey(x.Station.Id)).Select(x => (x.Station, x.Values, maxs[x.Station.Id], min.Label)));
         }
+        var data = RainStations.MergeTwins(all, d => d.Station, d => d.Net, d => d.Min.Count(v => v is not null),
+                (a, b) => (a.Station with { Elev = a.Station.Elev ?? b.Station.Elev }, RainStations.Fill(a.Min, b.Min), RainStations.Fill(a.Max, b.Max), a.Net))
+            .Select(d => (d.Station, d.Min, d.Max)).ToList();
         int dropped = Set(data);
         var noElev = data.Where(d => d.Item1.Elev is null).Select(d => d.Item1.Name).ToList();
         if (noElev.Count > 0) log($"  termometri senza quota, non usati: {string.Join(", ", noElev)}");

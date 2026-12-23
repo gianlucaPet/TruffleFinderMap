@@ -6,6 +6,7 @@ namespace TartufoMap.Pipeline.Scoring;
 public sealed record WindowAggregate(
     double Rain,
     double TMean,
+    /// <summary>Media delle 3 notti più fredde.</summary>
     double TMinAbs,
     int MaxDry,
     IReadOnlyDictionary<DataSource, double> SourceShare,
@@ -67,6 +68,11 @@ public sealed class WeatherSeries
         _seasonal.TryGetValue((year, month), out var s)
             ? (s, DataSource.Seasonal)
             : (_normals[month - 1], DataSource.Climatology);
+
+    /// <summary>
+    /// Le stime mensili danno la notte più fredda; la media delle 3 più fredde è più alta di 0,9 °C (450 termometri, inverni 2025–2026).
+    /// </summary>
+    private const double ThreeNights = 0.9;
 
     /// <summary>
     /// Acqua (mm) che il terreno trattiene per le piante. 75 mm segue bene 17 sonde a 10–30 cm
@@ -132,6 +138,7 @@ public sealed class WeatherSeries
     public WindowAggregate Aggregate(DateOnly start, DateOnly end)
     {
         double rain = 0, tWeighted = 0, tDays = 0, tMinAbs = double.PositiveInfinity;
+        var nights = new List<double>();
         int maxDry = 0, streak = 0, measured = 0, tMeasured = 0;
         var share = new Dictionary<DataSource, double>();
         int totalDays = end.DayNumber - start.DayNumber + 1;
@@ -155,7 +162,7 @@ public sealed class WeatherSeries
                     if (day.TempMeasured) tMeasured++;
                     tWeighted += day.TMean;
                     tDays++;
-                    tMinAbs = Math.Min(tMinAbs, day.TMin);
+                    nights.Add(day.TMin);
                     streak = day.Rain < 1.0 ? streak + 1 : 0;
                     maxDry = Math.Max(maxDry, streak);
                     Add(share, day.Source, 1);
@@ -175,7 +182,7 @@ public sealed class WeatherSeries
                 tWeighted += est.TMean * missing;
                 tDays += missing;
                 // La minima assoluta mensile vale solo se manca buona parte del mese.
-                if (missing * 2 >= daysInRange) tMinAbs = Math.Min(tMinAbs, est.TMinAbs);
+                if (missing * 2 >= daysInRange) tMinAbs = Math.Min(tMinAbs, est.TMinAbs + ThreeNights);
                 // Siccità tipica del mese, proporzionata ai giorni mancanti.
                 maxDry = Math.Max(maxDry, (int)Math.Round(est.MaxDry * Math.Min(1.0, (double)missing / daysInMonth)));
                 Add(share, src, missing);
@@ -183,6 +190,9 @@ public sealed class WeatherSeries
 
             month = month.AddMonths(1);
         }
+
+        // il tartufo sta sotto terra: conta il freddo ripetuto, non una notte sola
+        if (nights.Count > 0) tMinAbs = Math.Min(tMinAbs, nights.Order().Take(3).Average());
 
         var normalized = share.ToDictionary(kv => kv.Key, kv => kv.Value / totalDays);
         return new WindowAggregate(

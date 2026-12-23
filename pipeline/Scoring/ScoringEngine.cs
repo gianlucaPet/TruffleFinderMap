@@ -54,7 +54,8 @@ public static class ScoringEngine
         OpenGround * Usable(lc) + (1 - OpenGround) * Cover(lc, s);
 
     /// <summary>
-    /// Fattore "zona nota": 1 in zona tartufigena nota, 0,90 fuori; known = quota 0–1 di zona nota nei dintorni.
+    /// Fattore "zona nota": 1 in zona tartufigena nota, 0,90 fuori; known = quota 0–1 di zona nota nei dintorni,
+    /// dove un comune indicato solo da una carta di vocazione vale 0,5 (terreno adatto, presenza non accertata).
     /// Pesa poco perché elenchi e carte sono parziali: un comune che non c'è può comunque avere tartufi.
     /// </summary>
     public static double KnownFactor(double known) => 0.9 + 0.1 * Math.Clamp(known, 0, 1);
@@ -85,7 +86,7 @@ public static class ScoringEngine
             : Math.Clamp(c.Soil!.Sum(x => x.Value * s.SoilClasses!.GetValueOrDefault(x.Key)) / FullSoilSuitability, 0, 1);
 
         bool known = c.IsKnownFor(s.Id);
-        double score = alt * CoverFactor(c.LandCover, s) * (0.4 + 0.6 * soil) * KnownFactor(known ? 1 : 0);
+        double score = alt * CoverFactor(c.LandCover, s) * (0.4 + 0.6 * soil) * KnownFactor(c.KnownLevel(s.Id));
         return new HabitatResult(Math.Round(score, 3), Math.Round(alt, 3), Math.Round(cover, 3), known, coverEstimated,
             Math.Round(soil, 3), soilEstimated);
     }
@@ -129,7 +130,7 @@ public static class ScoringEngine
         var so = g.So ?? c.Soil;
         double soil = so is null || s.SoilClasses is null ? DefaultSoil
             : Math.Clamp(so.Sum(x => x.Value * s.SoilClasses.GetValueOrDefault(x.Key)) / FullSoilSuitability, 0, 1);
-        return alt * CoverFactor(lc, s) * (0.4 + 0.6 * soil) * Topo(g, s) * KnownFactor(known ?? (c.IsKnownFor(s.Id) ? 1 : 0));
+        return alt * CoverFactor(lc, s) * (0.4 + 0.6 * soil) * Topo(g, s) * KnownFactor(known ?? c.KnownLevel(s.Id));
     }
 
     /// <summary>
@@ -220,7 +221,7 @@ public static class ScoringEngine
         if (win.Frost is { } f && !double.IsNaN(agg.TMinAbs))
         {
             parts.Add(Ramp(agg.TMinAbs, f.Bad, f.Ok));
-            text.Add($"minima {agg.TMinAbs.ToString("0.0", It)} °C (danni sotto {f.Ok:0})");
+            text.Add($"3 notti più fredde {agg.TMinAbs.ToString("0.0", It)} °C (danni sotto {f.Ok:0})");
         }
 
         if (parts.Count == 0) return (1.0, "nessun vincolo");

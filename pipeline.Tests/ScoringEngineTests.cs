@@ -2,6 +2,7 @@ using TartufoMap.Pipeline;
 using TartufoMap.Pipeline.Geo;
 using TartufoMap.Pipeline.Model;
 using TartufoMap.Pipeline.Scoring;
+using TartufoMap.Pipeline.Sources;
 
 namespace TartufoMap.Pipeline.Tests;
 
@@ -402,6 +403,48 @@ public class ScoringEngineTests
                 double At(double water) => ScoringEngine.ScoreWindow(win, new WindowAggregate(500, 18, 10, 0, new Dictionary<DataSource, double>(), Water: water)).Score;
                 Assert.True(At(0) >= 0.949 * At(100), $"{s.Id} {win.Label}: {At(0)} su {At(100)}");
             }
+    }
+
+    [Fact]
+    public void Gelate_ContaIlFreddoRipetuto_NonUnaNotteSola()
+    {
+        double Cold(int nights)
+        {
+            var w = new WeatherSeries(Normals);
+            for (int d = 1; d <= 31; d++) w.SetDay(new DateOnly(2026, 1, d), new DailyWeather(0, 3, d <= nights ? -12 : 0, DataSource.Observed));
+            return w.Aggregate(new DateOnly(2026, 1, 1), new DateOnly(2026, 1, 31)).TMinAbs;
+        }
+        Assert.Equal(-4, Cold(1), 1);
+        Assert.Equal(-12, Cold(3), 1);
+        // senza giorni: la notte più fredda stimata, riportata alla media delle 3 più fredde
+        Assert.Equal(0.9, new WeatherSeries(Normals).Aggregate(new DateOnly(2026, 1, 1), new DateOnly(2026, 1, 31)).TMinAbs, 1);
+    }
+
+    [Fact]
+    public void ZonaNota_TerrenoAdattoSenzaRitrovamenti_ValeLaMeta()
+    {
+        var nota = Comune(400, "melanosporum");
+        var carta = Comune(400, "melanosporum");
+        carta.KnownBy = new() { ["melanosporum"] = [new KnownSource("carta", true)] };
+        Assert.Equal(1, nota.KnownLevel("melanosporum"));
+        Assert.Equal(0.5, carta.KnownLevel("melanosporum"));
+        Assert.Equal(0, carta.KnownLevel("magnatum"));
+        carta.KnownBy["melanosporum"].Add(new KnownSource("elenco"));
+        Assert.Equal(1, carta.KnownLevel("melanosporum"));
+    }
+
+    [Fact]
+    public void PioggiaPerZona_SoloLontanoDalCentroDelComune()
+    {
+        var grid = new GridFile { Lon0 = 12.5, Lat0 = 42.5, Dlon = 0.0125, Dlat = 0.009 };
+        GridCell Cell(double lat, double lon) => new() { C = "000001", I = (int)((lon - 12.5) / 0.0125), J = (int)((lat - 42.5) / 0.009) };
+        var c = Comune(); // centro 43, 13
+        string Key(double lat, double lon, string own = "43.00_13.00#000001") => WeatherStore.ZoneKey(own, c, grid, Cell(lat, lon));
+        Assert.Equal("43.00_13.00#000001", Key(43.02, 13.01));
+        Assert.Equal("43.00_13.00#000001.1,0", Key(43.07, 13.01));
+        Assert.Equal("43.00_13.00#000001.0,-1", Key(43.0, 12.9));
+        Assert.Equal("43.00_13.00", WeatherStore.CellOf(Key(43.07, 13.01)));
+        Assert.Equal("43.00_13.00", Key(43.07, 13.01, "43.00_13.00")); // comune senza stazioni vicine: una serie sola
     }
 
     [Fact]

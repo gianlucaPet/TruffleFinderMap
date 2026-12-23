@@ -37,6 +37,25 @@
       ]
     },
     {
+      "region": "Marche", "species": "magnatum",
+      "label": "carta della Regione Marche (IPLA, 2000)",
+      "vocation": true,
+      "url": "https://va.mite.gov.it/File/Documento/985810",
+      "_note": "Comuni con almeno un terzo del territorio in classe buona o discreta nella carta dell'attitudine alla produzione del bianco (1:250.000), riprodotta a pag. 7 dello studio. Allineata su 18 città (errore circa 0,6 km). Vocazione, non presenza accertata.",
+      "comuni": [
+        "Acqualagna", "Acquasanta Terme", "Amandola", "Apecchio", "Apiro", "Arquata del Tronto", "Ascoli Piceno", "Belforte all'Isauro",
+        "Belforte del Chienti", "Borgo Pace", "Cagli", "Caldarola", "Camerino", "Camporotondo di Fiastrone", "Cantiano", "Carpegna", "Castelraimondo",
+        "Cerreto d'Esi", "Cessapalombo", "Cingoli", "Colli al Metauro", "Colmurano", "Comunanza", "Cupramontana", "Fermignano", "Force",
+        "Fossombrone", "Frontino", "Frontone", "Gualdo", "Isola del Piano", "Lunano", "Macerata Feltria", "Matelica", "Mercatello sul Metauro",
+        "Mercatino Conca", "Monte Cerignone", "Monte Grimano Terme", "Monte San Martino", "Montecalvo in Foglia", "Montedinove",
+        "Montefalcone Appennino", "Montefelcino", "Montefortino", "Montegallo", "Montelabbate", "Montelparo", "Montemonaco", "Palmiano", "Peglio",
+        "Penna San Giovanni", "Pergola", "Petriano", "Piandimeleto", "Pietrarubbia", "Pioraco", "Poggio San Vicino", "Ripe San Ginesio",
+        "Roccafluvione", "Rotella", "San Ginesio", "San Severino Marche", "Sant'Angelo in Pontano", "Sant'Angelo in Vado", "Sant'Ippolito",
+        "Santa Vittoria in Matenano", "Sarnano", "Sassocorvaro Auditore", "Sassoferrato", "Serra San Quirico", "Serrapetrona", "Smerillo", "Tavoleto",
+        "Tolentino", "Urbania", "Urbino", "Valfornace", "Vallefoglia", "Venarotta"
+      ]
+    },
+    {
       "region": "Marche", "species": "melanosporum",
       "label": "carta della Regione Marche (IPLA, 2000)",
       "vocation": true,

@@ -11,6 +11,7 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
         List<Comune> comuni,
         List<Species> species,
         WeatherSet weather,
+        GridFile? grid,
         IEnumerable<string> weatherCredits,
         DateOnly today,
         DateOnly chartStart,
@@ -22,8 +23,6 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
         var months = Enumerable.Range(-monthsBack, monthsBack + monthsAhead + 1).Select(i => current.AddMonths(i)).ToList();
         var monthKeys = months.Select(m => m.ToString("yyyy-MM")).ToList();
         var cellOf = weather.KeyOf;
-        var gridFile = Path.Combine(paths.StaticDir, "grid.json");
-        var grid = File.Exists(gridFile) ? Json.Read<GridFile>(gridFile) : null;
 
         // Meteo corretto per la quota: media spostata di -0,55 °C e minima di -0,45 °C ogni 100 m sopra il punto meteo (fasce da 100 m).
         var shifted = new Dictionary<(string Key, int Band), WeatherSeries>();
@@ -159,7 +158,7 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
         }
 
         if (grid is null) log("grid.json assente: niente griglia da 1 km (esegui 'grid').");
-        else WriteGrid(grid, comuni, species, months, cellOf, BandOf, SeriesAt);
+        else WriteGrid(grid, comuni, species, months, chartMonths, weather, BandOf, SeriesAt);
 
         File.Copy(paths.SpeciesFile, Path.Combine(paths.WebDataDir, "species.json"), overwrite: true);
         Json.Write(Path.Combine(paths.WebDataDir, "meta.json"), new
@@ -181,7 +180,7 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
                 "Quote: EU-DEM 25 m (Copernicus) via OpenTopoData",
                 "Uso del suolo: Regione Toscana (Uso e Copertura del Suolo 2019, Geoscopio), Regione Umbria (CORINE Land Cover 2018), Regione Marche (Carta Uso del Suolo 2007, con il tipo di bosco da CORINE Land Cover 2018, Agenzia europea dell'ambiente) – CC BY 4.0 / Copernicus",
                 "Terreno: Regione Toscana (DB Pedologico), Regione Umbria (Carta geologica), Regione Marche (Carta geologica 1:10.000) – CC BY 4.0",
-                "Zone tartufigene: Regione Toscana (L.R. 36/2023, allegato A), Regione Umbria (scheda dei prodotti tradizionali), IPLA – Regione Marche (carta del nero pregiato, 2000), più una lista di zone tradizionali compilata a mano",
+                "Zone tartufigene: Regione Toscana (L.R. 36/2023, allegato A), Regione Umbria (scheda dei prodotti tradizionali), IPLA – Regione Marche (carte del bianco e del nero pregiato, 2000), più una lista di zone tradizionali compilata a mano",
                 "Mappa satellitare: Esri World Imagery",
             ],
         });
@@ -192,8 +191,8 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
     /// Griglia da ~1 km (se grid.json esiste): celle, habitat per specie (0–100), punteggio meteo per cella meteo e mese,
     /// dettaglio delle celle per comune. Il punteggio di una cella = habitat × meteo / 100, calcolato nell'app.
     /// </summary>
-    private void WriteGrid(GridFile grid, List<Comune> comuni, List<Species> species, List<DateOnly> months,
-        Dictionary<string, string> cellOf, Func<string, double, int> bandOf, Func<string, int, WeatherSeries> seriesAt)
+    private void WriteGrid(GridFile grid, List<Comune> comuni, List<Species> species, List<DateOnly> months, List<DateOnly> chartMonths,
+        WeatherSet weather, Func<string, double, int> bandOf, Func<string, int, WeatherSeries> seriesAt)
     {
         var dir = Path.Combine(paths.WebDataDir, "grid");
         Directory.CreateDirectory(Path.Combine(dir, "detail"));
@@ -202,12 +201,34 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
         var comuneIdx = comuneIds.Select((id, k) => (id, k)).ToDictionary(x => x.id, x => x.k);
         var cells = grid.Cells.Where(g => byId.ContainsKey(g.C)).ToList();
 
-        // meteo di ogni cella della griglia: la cella meteo del suo comune, alla fascia di quota (100 m) della cella
+        // meteo di ogni cella della griglia: quello del suo comune (nei comuni grandi con la pioggia del suo riquadro), alla fascia di quota (100 m) della cella
+        string KeyOf(GridCell g)
+        {
+            var own = weather.KeyOf[g.C];
+            var zone = WeatherStore.ZoneKey(own, byId[g.C], grid, g);
+            return weather.Series.ContainsKey(zone) ? zone : own;
+        }
+        var rainOf = new Dictionary<string, object>();
+        // stessi mesi del grafico del comune (from = il primo), con le 12 medie storiche della zona
+        object? OwnRain(GridCell g)
+        {
+            var key = KeyOf(g);
+            if (key == weather.KeyOf[g.C]) return null;
+            if (rainOf.TryGetValue(key, out var own)) return own;
+            var ws = weather.Series[key];
+            return rainOf[key] = new
+            {
+                from = chartMonths[0].ToString("yyyy-MM"),
+                mm = chartMonths.Select(m => Math.Round(ws.Month(m.Year, m.Month).Rain)).ToArray(),
+                normal = Enumerable.Range(1, 12).Select(m => Math.Round(ws.Normal(m).Rain)).ToArray(),
+            };
+        }
         var wKeys = new List<(string Key, int Band)>();
         var wIdx = new Dictionary<(string, int), int>();
         int WeatherOf(GridCell g)
         {
-            var key = (cellOf[g.C], g.E.Length == 0 ? 0 : bandOf(cellOf[g.C], g.E[1]));
+            var own = KeyOf(g);
+            var key = (own, g.E.Length == 0 ? 0 : bandOf(own, g.E[1]));
             if (!wIdx.TryGetValue(key, out var k)) { k = wKeys.Count; wKeys.Add(key); wIdx[key] = k; }
             return k;
         }
@@ -221,15 +242,16 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
         for (int k = 0; k < cells.Count; k++) at[(cells[k].I, cells[k].J)] = k;
         double[] KnownShare(Species s)
         {
-            var kn = cells.Select(g => byId[g.C].IsKnownFor(s.Id)).ToArray();
+            var kn = cells.Select(g => byId[g.C].KnownLevel(s.Id)).ToArray();
             var r = new double[cells.Count];
             for (int k = 0; k < cells.Count; k++)
             {
-                int n = 0, yes = 0;
+                int n = 0;
+                double yes = 0;
                 for (int di = -2; di <= 2; di++)
                     for (int dj = -2; dj <= 2; dj++)
-                        if (at.TryGetValue((cells[k].I + di, cells[k].J + dj), out var q)) { n++; if (kn[q]) yes++; }
-                r[k] = (double)yes / n;
+                        if (at.TryGetValue((cells[k].I + di, cells[k].J + dj), out var q)) { n++; yes += kn[q]; }
+                r[k] = yes / n;
             }
             return r;
         }
@@ -262,7 +284,7 @@ public sealed class OutputWriter(Paths paths, Action<string> log)
         foreach (var grp in cells.Select((g, k) => (g, k)).GroupBy(x => x.g.C))
             Json.Write(Path.Combine(dir, "detail", $"{grp.Key}.json"), grp.Select(x => new
             {
-                k = x.k, e = x.g.E, sl = x.g.Sl, su = x.g.Su, no = x.g.No, fl = x.g.Fl, wa = x.g.Wa, im = x.g.Im, ea = x.g.Ea, we = x.g.We, lc = x.g.Lc, so = x.g.So,
+                k = x.k, e = x.g.E, sl = x.g.Sl, su = x.g.Su, no = x.g.No, fl = x.g.Fl, wa = x.g.Wa, im = x.g.Im, ea = x.g.Ea, we = x.g.We, lc = x.g.Lc, so = x.g.So, r = OwnRain(x.g),
             }));
         log($"Griglia: {cells.Count} celle, {wKeys.Count} combinazioni cella meteo × fascia di quota");
     }

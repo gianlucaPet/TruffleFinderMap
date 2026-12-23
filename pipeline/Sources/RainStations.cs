@@ -124,9 +124,32 @@ public sealed class RainStations(IReadOnlyList<IRainStationSource> sources, Path
         {
             foreach (var (s, rain) in await loader.LoadAsync(src, "Pluviometri", today, FirstDay, MaxTime)) _all.Add(new Loaded(s, rain, src.Label));
         }
+        _all = MergeTwins(_all, s => s.Station, s => s.Label, s => s.Rain.Count(v => v is not null), (a, b) => a with { Rain = Fill(a.Rain, b.Rain) });
         int spikes = DropSpikes(), bad = DropBroken();
         if (_all.Count > 0) log($"Pluviometri: {_all.Count} stazioni, {spikes} giorni e {bad} mesi scartati perché incompatibili con le stazioni vicine; {_suspect.Count} stazioni escluse ora");
     }
+
+    /// <summary>
+    /// La stessa stazione può stare in due reti (es. Scheggia, Montedoglio) e peserebbe doppio: stesso nome entro 2 km in reti diverse.
+    /// Resta quella con più dati, completata con i giorni che ha solo l'altra. Due stazioni della stessa rete sono sempre distinte.
+    /// </summary>
+    public static List<T> MergeTwins<T>(IEnumerable<T> all, Func<T, RainStation> station, Func<T, string> net, Func<T, int> count, Func<T, T, T> fill)
+    {
+        var kept = new List<T>();
+        foreach (var x in all.OrderByDescending(count))
+        {
+            var s = station(x);
+            int twin = kept.FindIndex(k => net(k) != net(x) && RainArchiveNetwork.Norm(station(k).Name) == RainArchiveNetwork.Norm(s.Name)
+                && Km(station(k).Lat, station(k).Lon, s.Lat, s.Lon) < 2);
+            if (twin < 0) kept.Add(x);
+            else kept[twin] = fill(kept[twin], x);
+        }
+        return kept;
+    }
+
+    /// <summary>I valori di a, e dove mancano quelli di b.</summary>
+    public static double?[] Fill(double?[] a, double?[] b) =>
+        Enumerable.Range(0, Math.Max(a.Length, b.Length)).Select(i => (i < a.Length ? a[i] : null) ?? (i < b.Length ? b[i] : null)).ToArray();
 
     /// <summary>Per le prove: serie già pronte (dal FirstDay).</summary>
     public void Set(IEnumerable<(RainStation Station, double?[] Rain)> data, string label = "prova")

@@ -75,17 +75,17 @@ switch (command)
         var toscana = new SirToscanaSource(gzip);
         var thermometers = new TempStations(paths, Log, [(new SirToscanaSource(gzip, SirToscanaSource.Kind.TMin, toscana), new SirToscanaSource(gzip, SirToscanaSource.Kind.TMax, toscana))]);
         var gridFile = Path.Combine(paths.StaticDir, "grid.json");
-        var weatherElev = File.Exists(gridFile) ? Json.Read<GridFile>(gridFile).WeatherElev : null;
+        var grid = File.Exists(gridFile) ? Json.Read<GridFile>(gridFile) : null;
         var stations = new RainStations([toscana], paths, Log, archives: [umbria, marche]);
 
-        var weather = await new WeatherStore(client, paths, Log, stations, thermometers, weatherElev).BuildAsync(comuni, today, obsStart);
+        var weather = await new WeatherStore(client, paths, Log, stations, thermometers, grid).BuildAsync(comuni, today, obsStart);
         var credits = new (string Label, string Text)[]
         {
             (toscana.Label, "Pioggia e temperature misurate in Toscana: Settore Idrologico e Geologico Regionale (SIR) – Regione Toscana, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/deed.it). Dati rielaborati: media delle stazioni vicine a ogni comune. Pioggia, temperature e punteggi che ne derivano sono distribuiti con la stessa licenza."),
             (umbria.Label, umbriaCredit),
             (marche.Label, marcheCredit),
         }.Where(c => stations.Labels.Contains(c.Label)).Select(c => c.Text);
-        new OutputWriter(paths, Log).Write(comuni, species, weather, credits, today, obsStart, monthsBack, monthsAhead, client.UnitsUsed);
+        new OutputWriter(paths, Log).Write(comuni, species, weather, grid, credits, today, obsStart, monthsBack, monthsAhead, client.UnitsUsed);
         Log($"Fatto. Chiamate Open-Meteo pesate in questo avvio: {client.UnitsUsed:0}");
         break;
     }

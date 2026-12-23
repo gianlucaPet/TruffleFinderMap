@@ -18,6 +18,21 @@ public class RainStationsTests
     private static double?[] Days(int n, double mm) => Enumerable.Repeat((double?)mm, n).ToArray();
 
     [Fact]
+    public void StessaStazioneInDueReti_SiUnisce_NellaStessaReteRestaDistinta()
+    {
+        (RainStation S, string Net, double?[] V)[] all =
+        [
+            (new("a", "Montedoglio", 43.60, 12.05), "toscana", [9, null, 3]),
+            (new("b", "MONTEDOGLIO", 43.601, 12.05), "umbria", [1, 2]),
+            (new("c", "Montedoglio", 43.70, 12.05), "umbria", [5]),
+            (new("d", "Roccastrada", 43.00, 11.16), "toscana", [1]),
+            (new("e", "Roccastrada", 43.005, 11.16), "toscana", [2]),
+        ];
+        var r = RainStations.MergeTwins(all, x => x.S, x => x.Net, x => x.V.Count(v => v is not null), (a, b) => a with { V = RainStations.Fill(a.V, b.V) });
+        Assert.Equal(["a", "c", "d", "e"], r.Select(x => x.S.Id).Order());
+        Assert.Equal([9, 2, 3], r.Single(x => x.S.Id == "a").V);
+    }
+    [Fact]
     public void Sir_LeggeStazioniAttiveEPioggia_ScartandoMancantiEAssurdi()
     {
         var list = SirToscanaSource.ParseStations(Encoding.UTF8.GetBytes("""

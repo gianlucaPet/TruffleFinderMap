@@ -5,7 +5,7 @@ import './style.css';
 import { bindChartTips, rainChart } from './chart';
 import { cellBounds, cellName, cellScore, cellsGeoJson, loadCellDetails, loadGrid, loadGridSpecies, type GridMeta, type GridSpecies, knownShare, usable } from './grid';
 import { fetchLiveRain } from './live';
-import { MEASURED, windowSource } from './source';
+import { MEASURED, rainGap, windowSource } from './source';
 import { computeMicro, MICRO_WANTS } from './microhabitat';
 import { curveStep, PART_LABEL, partOf, partRange, seasonStatus, withCurve, type Part, type SeasonStatus } from './season';
 import { addFind, addReserved, deleteFind, deleteReserved, exportAll, findsGeoJson, importAll, loadFinds, loadReserved, parseReserved, reservedGeoJson } from './finds';
@@ -628,10 +628,14 @@ async function renderCellSheet(k: number) {
   const soil = so && sp.soilClasses ? Math.min(1, Object.entries(so).reduce((a, [c, f]) => a + f * (sp.soilClasses![c] ?? 0), 0) / 0.75) : 0.7;
   const topo = topoFactor(sp, cd);
   const known = scores.known.includes(istat);
-  const kShare = knownShare(grid, k, new Set(scores.known));
+  const kShare = knownShare(grid, k, new Set(scores.known), new Set(scores.vocation));
   const kFactor = 0.9 + 0.1 * kShare;
   // temperature: la scheda del comune è alla sua quota media, la zona alla sua (−0,55 °C ogni 100 m)
   const dT = Math.round((cd.e[1] - d.elev.mean) / 100) * -0.55;
+  // comuni grandi: la zona ha la pioggia delle stazioni vicine a lei; ultimi 12 mesi interi
+  const zoneRain = cd.r?.from === d.weather.months[0] && cd.r.mm.length === d.weather.months.length ? cd.r : undefined;
+  const dR = zoneRain ? rainGap(d.weather.months, d.weather.rain, zoneRain.mm, meta.months[todayIdx]) : 0;
+  const zoneWeather = zoneRain ? { ...d, weather: { ...d.weather, rain: zoneRain.mm, normalRain: zoneRain.normal } } : d;
   const hosts = lc ? Object.entries(sp.hostClasses).map(([c]) => [c, lc[c] ?? 0] as const).filter(([, f]) => f >= 0.02).sort((a, b) => b[1] - a[1]) : [];
   const row = (c: string, title: string, txt: string, val: number) => `<li class="${c}"><span class="ico">${ico(c)}</span><div><b>${title}</b><br>${txt}</div><span class="pct">${pct(val)}</span></li>`;
   const topoWanted = Object.keys(sp.topo ?? {}).map(t => ({ water: 'vicino a fossi e torrenti', sunny: 'versanti al sole', north: 'versanti freschi a nord', flat: 'zone pianeggianti' })[t]).filter(Boolean).join(', ');
@@ -658,11 +662,12 @@ async function renderCellSheet(k: number) {
     <p class="muted small">Coordinate centro zona: ${lat.toFixed(5)}, ${lon.toFixed(5)}</p>`) : ''}
     ${section('meteo', '🌧️', 'Meteo', inSeason ? `favorevole al ${w}%` : 'pioggia mensile', `${liveLine(istat, d)}${weatherOrigin(d)}${inSeason ? `
     ${Math.abs(dT) >= 0.6 ? `<p class="muted small">Le temperature qui sotto sono alla quota media del comune (${d.elev.mean} m); questa zona (${cd.e[1]} m) è circa ${Math.abs(dT).toFixed(1).replace('.', ',')} °C più ${dT < 0 ? 'fresca' : 'calda'}, e il punteggio meteo ne tiene conto.</p>` : ''}
+    ${zoneRain ? `<p class="muted small"><b>Questa zona ha la sua pioggia</b>, dai pluviometri più vicini a lei${Math.abs(dR) >= 5 ? ` (${dR > 0 ? '+' : '−'}${Math.abs(dR)}% negli ultimi 12 mesi rispetto al centro del comune)` : ''}: qui il meteo è favorevole al <b>${w}%</b>, per il comune al ${Math.round(m!.w * 100)}%. Le condizioni qui sotto sono quelle del comune.</p>` : ''}
     <ul class="why">${weatherRows(m)}</ul>` : ''}
-    <h3>Pioggia mensile</h3>
-    ${rainChart(d, mKey)}`)}
+    <h3>Pioggia mensile${zoneRain ? ' in questa zona' : ''}</h3>
+    ${rainChart(zoneWeather, mKey)}`)}
     ${section('comune', '🏘️', `Comune di ${esc(d.name)}`, known ? knownBadge(istat) : '', `<p class="muted small">${d.prov} · ${d.region} · quota ${d.elev.min}–${d.elev.max} m</p>
-    <ul class="why">${row(kFactor >= 0.99 ? 'ok' : 'mid', 'Zona tartufigena', knownText(known, d.species[sp.id]) + (kFactor >= 0.99 ? '' : kShare > 0 ? `. ${known ? 'Vicino ci sono comuni che non sono negli elenchi' : 'È al confine con comuni che ci sono'}: punteggio della zona ridotto del ${Math.max(1, Math.round((1 - kFactor) * 100))}%` : '. Punteggio ridotto del 10%'), kFactor)}</ul>
+    <ul class="why">${row(kFactor >= 0.99 ? 'ok' : 'mid', 'Zona tartufigena', knownText(known, d.species[sp.id], true) + (kFactor >= 0.99 ? '' : kShare > 0 ? `. ${known ? d.species[sp.id]?.vocation ? 'La carta non dice se il tartufo c\'è' : 'Vicino ci sono comuni fuori dagli elenchi, o dove è noto solo il terreno adatto' : 'È al confine con comuni che ci sono'}: punteggio della zona ridotto ${of(Math.max(1, Math.round((1 - kFactor) * 100)))}%` : '. Punteggio ridotto del 10%'), kFactor)}</ul>
     ${reservedNote(istat)}
     ${bestZonesHtml(istat, d.name, k)}`)}
     ${section('specie', '🍄', 'Altre specie', periodLabel(), `<p class="muted small">Punteggio del comune in questo periodo. Tocca una specie per vederla sulla mappa.</p>
@@ -747,7 +752,7 @@ function renderRanking() {
   const idx = scores.months.indexOf(currentMonth());
   const rows = comuni.features
     .map(f => f.properties)
-    .filter(p => visible(p.id) && (q ? p.name.toLowerCase().includes(q) : isOpen(p.id)))
+    .filter(p => visible(p.id) && (q ? p.name.toLowerCase().includes(q) : isOpen(p.id) && valueOf(p.id, idx) >= state.minScore))
     .map(p => isOpen(p.id)
       ? { p, v: valueOf(p.id, idx), rain: scores!.key.rain[p.id]?.[idx] ?? -1, rel: scores!.rel[p.id]?.[idx] ?? '-' }
       : { p, v: 0, rain: -1, rel: '-' })
@@ -787,7 +792,7 @@ function renderZoneRanking() {
     if (!cellVisible(k)) continue;
     if (q && !nameOf(k).toLowerCase().includes(q) && !(g.loc[k] !== 65535 && g.names[g.loc[k]].toLowerCase().includes(q))) continue;
     const v = value(k);
-    if (v > 0) rows.push({ k, v });
+    if (v > 0 && (q || v >= state.minScore)) rows.push({ k, v });
   }
   rows.sort((a, b) => b.v - a.v);
   const top = rows.slice(0, q ? 100 : 50);
@@ -938,11 +943,14 @@ async function renderSheet(id: string) {
 
 const knownBadge = (istat: string) => (scores?.vocation?.includes(istat) ? 'terreno adatto' : 'zona nota');
 
+/** del 5, dell'8. */
+const of = (n: number) => (n === 1 || n === 8 || n === 11 || (n >= 80 && n < 90) ? `dell'${n}` : `del ${n}`);
+
 /** Zona tartufigena sì o no, con la fonte. */
-function knownText(known: boolean, s?: ComuneDetail['species'][string]): string {
+function knownText(known: boolean, s?: ComuneDetail['species'][string], zone = false): string {
   const by = s?.knownBy?.length ? `, fonte: ${s.knownBy.map(esc).join('; ')}` : '';
   return known
-    ? s?.vocation ? `<b class="known">terreno adatto</b> a questa specie, presenza non accertata${by}` : `<b class="known">zona tartufigena nota</b>${by}`
+    ? s?.vocation ? `<b class="known">terreno adatto</b> a questa specie, presenza non accertata${zone ? '' : ' (−5%)'}${by}` : `<b class="known">zona tartufigena nota</b>${by}`
     : 'non è negli elenchi delle zone tartufigene, che però sono parziali';
 }
 
