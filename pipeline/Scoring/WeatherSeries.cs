@@ -10,7 +10,8 @@ public sealed record WindowAggregate(
     int MaxDry,
     IReadOnlyDictionary<DataSource, double> SourceShare,
     double RainMeasured = 0,
-    double TempMeasured = 0)
+    double TempMeasured = 0,
+    double Water = double.NaN)
 {
     public DataSource DominantSource =>
         SourceShare.OrderByDescending(kv => kv.Value).First().Key;
@@ -57,9 +58,9 @@ public sealed class WeatherSeries
 
     public IReadOnlyDictionary<DateOnly, DailyWeather> Daily => _daily;
 
-    public void SetDay(DateOnly date, DailyWeather day) => _daily[date] = day;
+    public void SetDay(DateOnly date, DailyWeather day) { _daily[date] = day; _water = null; }
 
-    public void SetSeasonal(int year, int month, MonthlyWeather value) => _seasonal[(year, month)] = value;
+    public void SetSeasonal(int year, int month, MonthlyWeather value) { _seasonal[(year, month)] = value; _water = null; }
 
     /// <summary>Valore mensile stimato quando mancano i giorni: stagionale se c'è, altrimenti normale.</summary>
     public (MonthlyWeather Value, DataSource Source) MonthlyEstimate(int year, int month) =>
@@ -67,7 +68,67 @@ public sealed class WeatherSeries
             ? (s, DataSource.Seasonal)
             : (_normals[month - 1], DataSource.Climatology);
 
-    /// <summary>Aggrega pioggia, temperatura e siccità tra due date incluse.</summary>
+    /// <summary>
+    /// Acqua (mm) che il terreno trattiene per le piante. 75 mm segue bene 17 sonde a 10–30 cm
+    /// di profondità nelle Marche (2025–2026), quanto 100 e meglio di 50 o 150.
+    /// </summary>
+    public const double SoilCapacity = 75;
+
+    private double[]? _water;
+
+    /// <summary>
+    /// Bilancio giornaliero dell'acqua nel terreno (0–1): la pioggia riempie, l'evaporazione svuota, sempre più piano sotto metà riserva;
+    /// quella che non ci sta scorre via. Parte pieno dal primo giorno di dati e arriva a un anno dopo l'ultimo:
+    /// nei giorni senza dati usa le stime del mese, con la pioggia in 5 giorni.
+    /// </summary>
+    private double[] Water()
+    {
+        if (_water is not null) return _water;
+        if (_daily.Count == 0) return _water = [];
+        var first = _daily.Keys.First();
+        var range = _daily.GroupBy(d => d.Key.Month).ToDictionary(g => g.Key, g => g.Average(d => DayRange(d.Value.TMean, d.Value.TMin)));
+        var water = new double[_daily.Keys.Last().AddYears(1).DayNumber - first.DayNumber + 1];
+        double mm = SoilCapacity;
+        for (int i = 0; i < water.Length; i++)
+        {
+            var date = first.AddDays(i);
+            double rain, et;
+            if (_daily.TryGetValue(date, out var d)) (rain, et) = (d.Rain, Evaporation(date, d.TMean, DayRange(d.TMean, d.TMin)));
+            else
+            {
+                var est = MonthlyEstimate(date.Year, date.Month).Value;
+                (rain, et) = (date.Day % 6 == 4 ? est.Rain / 5 : 0, Evaporation(date, est.TMean, range.GetValueOrDefault(date.Month, 10)));
+            }
+            mm = Math.Min(SoilCapacity, mm + rain);
+            mm = Math.Max(0, mm - et * Math.Min(1, mm / (SoilCapacity / 2)));
+            water[i] = mm / SoilCapacity;
+        }
+        return _water = water;
+    }
+
+    /// <summary>Escursione del giorno da media e minima; la semisomma di minima e massima supera la media di circa 0,3 °C.</summary>
+    private static double DayRange(double mean, double min) => Math.Max(0, 2 * (mean + 0.3 - min));
+
+    /// <summary>Evapotraspirazione di riferimento (mm al giorno), formula di Hargreaves–Samani (FAO-56, eq. 52), alla latitudine media delle tre regioni.</summary>
+    public static double Evaporation(DateOnly date, double tMean, double range)
+    {
+        const double lat = 43.3 * Math.PI / 180;
+        double day = 2 * Math.PI * date.DayOfYear / 365, dr = 1 + 0.033 * Math.Cos(day), decl = 0.409 * Math.Sin(day - 1.39);
+        double ws = Math.Acos(-Math.Tan(lat) * Math.Tan(decl));
+        double ra = 0.408 * 1440 / Math.PI * 0.082 * dr * (ws * Math.Sin(lat) * Math.Sin(decl) + Math.Cos(lat) * Math.Cos(decl) * Math.Sin(ws));
+        return Math.Max(0, 0.0023 * (tMean + 17.8) * Math.Sqrt(range) * ra);
+    }
+
+    /// <summary>Acqua media nel terreno tra due date (% della riserva); NaN se il periodo è fuori dai dati.</summary>
+    private double MeanWater(DateOnly start, DateOnly end)
+    {
+        var water = Water();
+        if (water.Length == 0) return double.NaN;
+        int first = _daily.Keys.First().DayNumber, a = Math.Max(0, start.DayNumber - first), b = Math.Min(water.Length - 1, end.DayNumber - first);
+        return a > b ? double.NaN : Math.Round(100 * water.AsSpan(a, b - a + 1).ToArray().Average(), 1);
+    }
+
+    /// <summary>Aggrega pioggia, temperatura, siccità e acqua nel terreno tra due date incluse.</summary>
     public WindowAggregate Aggregate(DateOnly start, DateOnly end)
     {
         double rain = 0, tWeighted = 0, tDays = 0, tMinAbs = double.PositiveInfinity;
@@ -131,7 +192,8 @@ public sealed class WeatherSeries
             maxDry,
             normalized,
             Math.Round((double)measured / totalDays, 2),
-            Math.Round((double)tMeasured / totalDays, 2));
+            Math.Round((double)tMeasured / totalDays, 2),
+            MeanWater(start, end));
     }
 
     /// <summary>Pioggia e temperatura media di un mese intero (per i grafici).</summary>

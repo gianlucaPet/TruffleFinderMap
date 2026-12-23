@@ -205,6 +205,13 @@ public static class ScoringEngine
             parts.Add(agg.MaxDry <= dry ? 1.0 : Math.Max(Floor, 1.0 - (double)(agg.MaxDry - dry) / dry));
             text.Add($"max {agg.MaxDry} gg senza pioggia (tollerati {dry})");
         }
+        if (win.Water is { } wa)
+        {
+            // senza il dato la condizione vale 1 e resta nella media: toglierla farebbe pesare di più le altre
+            bool known = !double.IsNaN(agg.Water);
+            parts.Add(known ? wa.MinScore + (1 - wa.MinScore) * Math.Clamp((agg.Water - wa.Min) / (wa.Opt - wa.Min), 0, 1) : 1);
+            if (known) text.Add($"acqua nel terreno {agg.Water.ToString("0", It)}%" + (wa.MinScore < 1 ? $" (ottimale ≥ {wa.Opt:0}%)" : ""));
+        }
         if (win.Temp is { } t && !double.IsNaN(agg.TMean))
         {
             parts.Add(Trapezoid(agg.TMean, t));
@@ -231,9 +238,10 @@ public static class ScoringEngine
 
     public static double Trapezoid(double v, Range4 r)
     {
-        if (v < r.Min || v > r.Max) return 0;
+        if (v < r.Min) return 0;
+        if (v > r.Max) return r.MaxScore;
         if (v < r.OptLo) return r.OptLo == r.Min ? 1 : (v - r.Min) / (r.OptLo - r.Min);
-        if (v > r.OptHi) return r.Max == r.OptHi ? 1 : (r.Max - v) / (r.Max - r.OptHi);
+        if (v > r.OptHi) return r.Max == r.OptHi ? 1 : 1 - (1 - r.MaxScore) * (v - r.OptHi) / (r.Max - r.OptHi);
         return 1;
     }
 

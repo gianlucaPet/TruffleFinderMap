@@ -72,7 +72,7 @@ npm test           # test delle date di raccolta per regione
 npm run build      # versione da pubblicare in web/dist
 ```
 
-Il primo `run` è lento (circa 30–60 minuti): scarica 20 mesi di storico e la climatologia, rispettando i limiti gratuiti di Open-Meteo (10.000 chiamate al giorno, uso non commerciale). `--wait` aspetta quando si supera il limite orario. Gli avvii successivi scaricano solo i giorni nuovi e richiedono pochi minuti.
+Il primo `run` è lento (circa 30–60 minuti): scarica quasi 2 anni di storico e la climatologia, rispettando i limiti gratuiti di Open-Meteo (10.000 chiamate al giorno, uso non commerciale). `--wait` aspetta quando si supera il limite orario. Gli avvii successivi scaricano solo i giorni nuovi e richiedono pochi minuti.
 
 ## Pubblicazione (GitHub Pages)
 
@@ -104,7 +104,7 @@ Un passo alla volta: si sviluppa, si prova, poi si passa al successivo.
 - [x] **10. Pioggia misurata, Toscana**: 387 pluviometri del Servizio Idrologico regionale al posto della pioggia stimata; temperature e previsioni restano di Open-Meteo, che fa anche da riserva.
 - [x] **11. Pioggia misurata, Umbria e Marche**: circa 260 pluviometri, storico ufficiale nel repo, raccolta automatica ogni notte e pioggia di oggi in diretta nella scheda.
 - [x] **12. Temperature misurate**: circa 460 termometri delle tre regioni, riportati alla quota; medie storiche e previsione stagionale corrette con le misure.
-- [ ] **13. Acqua nel terreno**: pioggia meno evaporazione, invece della sola pioggia. Per il nero gli studi indicano il bilancio idrico estivo come fattore principale ([mercati francesi, 48 anni](https://www.researchgate.net/publication/260375866)), per il bianco agosto come mese più critico ([San Miniato](https://www.mdpi.com/2071-1050/18/11/5543)).
+- [x] **13. Acqua nel terreno**: bilancio giornaliero di pioggia ed evaporazione al posto dei giorni di fila senza pioggia, finestra estiva del nero pregiato giugno–agosto, e il caldo estivo non azzera più bianco e scorzone.
 
 ### Da migliorare
 
@@ -125,7 +125,12 @@ Cose che funzionano ma non convincono del tutto, messe da parte per dopo.
 | 12 | La media vera del giorno è stimata: semisomma di minima e massima meno uno scarto medio del mese | usare la media vera dove c'è (Marche) |
 | 12 | Quote delle stazioni umbre prese dal modello del terreno; 7 hanno una posizione incerta (oltre 50 m di quota) | verificarle |
 | 12 | Gelate: decide una sola notte e tra −5 e −12 °C il punteggio scende in fretta | usare la media delle 3 notti più fredde |
-| 12 | Caldo estivo: vicino a 27 °C mezzo grado sposta molto bianco e scorzone, e San Miniato (zona classica del bianco) è a 26,5 | cercare una fonte migliore per il massimo |
+| 13 | Oltre 26 °C di media estiva non ci sono dati sul bianco: il minimo di 0,4 a 28 °C è una nostra stima | confronto con i ritrovamenti |
+| 13 | Nero pregiato: molta pioggia tra ottobre e novembre potrebbe ridurre il raccolto ([Büntgen 2019](https://iopscience.iop.org/article/10.1088/1748-9326/ab1880)). Per ora non cambia nulla: l'effetto è debole (circa −0,3), i dati italiani sono dell'Emilia e della Pianura Padana e altri studi non lo confermano | rivedere con dati dell'Italia centrale |
+| 13 | L'acqua nel terreno è uguale per tutti i suoli (riserva 75 mm) e non conosce ombra e falda | usare la carta dei suoli |
+| 13 | Il bilancio è provato su due soli anni e solo nelle Marche. Su un'intera estate segue le sonde come la pioggia, con cui è molto legato (0,93 tra i comuni): aggiunge poca informazione nuova | ripetere con più anni |
+| 13 | Nella media di una finestra una condizione in più attenua il peso della pioggia: vale per tutte le finestre con più condizioni | rivedere la formula insieme alle soglie di pioggia |
+| 13 | Scorzone: conterebbe lo scarto di temperatura dalla norma del posto, ma è misurato solo in Germania e Svizzera ([Steidinger 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9828532)) | dati italiani |
 | 12 | Un termometro sempre sbagliato non viene scoperto, perché è confrontato con il suo scarto abituale (es. Illice, +2,9 °C) | controllo sul valore assoluto |
 | 12 | La notte più fredda del mese ha ancora 1,4 °C di errore | tenere conto di conche e fondovalle |
 | 10 | Un solo valore di pioggia per comune: nei comuni grandi (es. Grosseto) le zone lontane dal centro possono essere diverse | calcolarla per gruppi di zone |
@@ -180,7 +185,7 @@ Prova da aprile 2025 a novembre 2026, ogni stazione stimata senza usare i suoi d
 
 ### Temperature misurate (passo 12)
 
-- **Periodo:** dal 2025. Il punteggio guarda circa 20 mesi indietro, prima non serve.
+- **Periodo:** dal 2025. Il punteggio guarda al massimo 23 mesi indietro, prima non serve.
 - **Fonti:** Toscana, minime e massime giornaliere del SIR (circa 250 stazioni). Umbria, open data regionali. Marche, annale 2025 e SIRMIP on-line 2026. Per Umbria e Marche i giorni nuovi arrivano da Meteo-Hub, con la stessa raccolta notturna della pioggia. Licenze come per la pioggia.
 - **Metodo** (`TempStations.cs`): in ogni comune, media delle 8 stazioni più adatte entro 30 km, pesata con 1/(distanza² + 16 + (dislivello/10 m)²) e riportata alla quota (−0,55 °C ogni 100 m la media, −0,45 la minima). Servono almeno 3 stazioni entro 20 km.
 - **Media del giorno:** le reti danno minima e massima. La semisomma supera la media vera di 0–0,6 °C secondo il mese (70 stazioni umbre nel 2015 e 147 marchigiane nel 2026), che si tolgono.
@@ -195,6 +200,39 @@ Prova da aprile 2025 a novembre 2026, ogni stazione stimata senza usare i suoi d
 | Minima assoluta del mese: Open-Meteo → stazioni vicine | 2,2 → 1,3 °C | 2,1 → 1,4 °C | 2,3 → 1,3 °C |
 
 Dove mancano misure (prova da aprile a novembre 2026): il modello da solo sbaglia la media del mese di 1,05 °C, corretto con il 2025 di 0,87.
+
+### Acqua nel terreno (passo 13)
+
+- **Metodo** (`WeatherSeries.cs`): ogni giorno la pioggia riempie una riserva di 75 mm e l'evaporazione la svuota, più piano quando è sotto la metà. L'evaporazione viene da minima e media del giorno (Hargreaves–Samani, [FAO-56](https://www.fao.org/4/X0490e/x0490e07.htm)). Nei mesi futuri si usano le stime del mese, con la pioggia in 5 giorni.
+- **Nel punteggio** prende il posto dei giorni di fila senza pioggia. La pioggia totale resta.
+
+Prova contro 17 sonde di umidità del suolo delle Marche (SIRMIP on-line, 10–30 cm, 2025–2026). Altre 4 sono escluse: 3 guaste o con salti, una con il pluviometro quasi sempre vuoto. Correlazione mediana con l'umidità misurata, da giugno a settembre:
+
+| Misura | Giorno per giorno |
+|---|---|
+| Bilancio dell'acqua, 75 mm (100 mm è equivalente) | 0,81 (da −0,15 a 0,88 secondo la sonda) |
+| Pioggia degli ultimi 30 giorni | 0,65 |
+| Pioggia degli ultimi 90 giorni | 0,40 |
+
+Differenza tra 2026 e 2025 su un'intera finestra, 15–16 sonde con meno di 60 giorni vuoti. Qui il bilancio vale più o meno quanto la pioggia (includendo tutte le sonde sono pari), mentre i giorni senza pioggia non dicono quasi nulla:
+
+| Finestra | Pioggia totale | Giorni senza pioggia | Acqua nel terreno |
+|---|---|---|---|
+| Giugno–agosto | 0,42 | −0,21 | 0,47 |
+| Luglio–agosto | 0,61 | 0,12 | 0,63 |
+| Settembre–ottobre | 0,76 | −0,01 | 0,80 |
+
+Quanto pesa, secondo le prove:
+
+| Specie | Quanto toglie al massimo un terreno secco | Prove |
+|---|---|---|
+| Nero pregiato | 37% | buone: il bilancio idrico estivo è il fattore principale nei mercati francesi ([Le Tacon 2014](https://doi.org/10.1007/s00572-014-0568-5), [Baragatti 2019](https://doi.org/10.1007/s00572-018-0877-1), solo riassunti); pioggia di giugno–agosto legata al raccolto in Spagna, Francia e Italia ([Büntgen 2012](https://doi.org/10.1038/nclimate1733), [2019](https://iopscience.iop.org/article/10.1088/1748-9326/ab1880); in Italia più debole) |
+| Bianco, scorzone, uncinato | 5% | deboli: il micelio del bianco cresce meglio in suolo umido ([Iotti 2018](https://cris.unibo.it/bitstream/11585/640762/10/640762_POSTPRINT.pdf)), ma nessuna serie di raccolti lo quantifica |
+| Nero liscio | niente | nessuna |
+
+La condizione è piena dal 15% nelle finestre estive e dal 25% in quelle che arrivano a settembre, minima al 5%. Sono soglie nostre, scelte guardando i 590 comuni nel 2025 e nel 2026: d'estate la mediana è 15% e 12%.
+
+**Caldo estivo:** il vecchio zero a 27 °C di media non aveva fonti. Le zone europee del bianco stanno quasi tutte sotto 24,3 °C di media giugno–agosto ([Čejka 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC10752849)), ma nel 2003, estate caldissima, un'azienda di San Miniato dichiara un'annata eccellente ([Salerni 2026](https://doi.org/10.3390/su18115543)). Ora il bianco è pieno fino a 24 °C e scende a 0,4 a 28; lo scorzone è pieno fino a 22 e scende a 0,35 a 28.
 
 ### Tipo di bosco nelle Marche (passo 8)
 

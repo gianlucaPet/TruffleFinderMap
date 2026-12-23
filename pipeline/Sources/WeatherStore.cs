@@ -200,7 +200,8 @@ public sealed class WeatherStore(OpenMeteoClient client, Paths paths, Action<str
         {
             var file = Path.Combine(paths.CacheDir, "daily", cell.Key + ".json");
             DailyCache? cache = File.Exists(file) ? Json.Read<DailyCache>(file) : null;
-            if (cache is null || cache.Start > obsStart)
+            // uno storico un po' più corto si tiene: riscaricarlo tutto costa quasi il limite giornaliero di Open-Meteo
+            if (cache is null || cache.Start > obsStart.AddMonths(3))
                 cache = new DailyCache(obsStart, [], [], []);
             caches[cell.Key] = cache;
             var from = cache.Rain.Count == 0 ? cache.Start : cache.End.AddDays(1);

@@ -1,5 +1,5 @@
 {
-  "_note": "Requisiti e calendari INDICATIVI. Verificare sempre il calendario regionale vigente (L. 752/1985; L.R. Toscana 36/2023; L.R. Umbria 12/2015; L.R. Marche 5/2013) prima della raccolta. 'anchor: season' = mesi relativi al mese di inizio stagione (0 = mese di inizio); 'anchor: target' = mesi relativi al mese che stai guardando. 'rain' = pioggia totale (mm) nella finestra: sotto 'min' punteggio minimo, da 'opt' in su pieno. 'maxDry' = massimo di giorni consecutivi senza pioggia (<1 mm) tollerati. 'temp' = temperatura media della finestra (°C). 'frost' = temperatura minima assoluta: da 'ok' in su nessun danno, a 'bad' danno pieno.",
+  "_note": "Requisiti e calendari INDICATIVI. Verificare sempre il calendario regionale vigente (L. 752/1985; L.R. Toscana 36/2023; L.R. Umbria 12/2015; L.R. Marche 5/2013) prima della raccolta. 'anchor: season' = mesi relativi al mese di inizio stagione (0 = mese di inizio); 'anchor: target' = mesi relativi al mese che stai guardando. 'rain' = pioggia totale (mm) nella finestra: sotto 'min' punteggio minimo, da 'opt' in su pieno. 'water' = acqua disponibile nel terreno, % media: da 'opt' in su pieno, a 'min' o sotto vale 'minScore', più alto dove le prove sono deboli (0,86–0,91 = al massimo 5% in meno sulla finestra; 1 = nessun effetto). 'temp' = temperatura media della finestra (°C); a 'max' e oltre vale 'maxScore' (0 se manca). 'frost' = temperatura minima assoluta: da 'ok' in su nessun danno, a 'bad' danno pieno.",
   "_legal": "Date di raccolta per regione dai testi di legge, verificate il 2026-12-22. from/to = MM-GG; 'last-sun-MM' = ultima domenica del mese. Se 'to' viene prima di 'from' il periodo passa l'anno. Le Regioni possono variarle in base al clima.",
   "legalSources": {
     "Toscana": { "law": "L.R. 36/2023, art. 8", "url": "https://www.regione.toscana.it/-/tartufi-avviso-per-il-calendario-di-raccolta" },
@@ -35,7 +35,7 @@
       "soilClasses": { "alluvionale": 1.0, "colluviale": 0.9, "marnoso": 0.9, "arenaceo": 0.7, "sabbioso": 0.8, "argilloso": 0.6, "calcareo": 0.35, "acido": 0.1 },
       "topo": { "water": 0.45, "north": 0.15 },
       "windows": [
-        { "label": "Piogge estive (giu–ago)", "anchor": "season", "from": -4, "to": -2, "rain": { "min": 60, "opt": 180 }, "maxDry": 25, "temp": { "min": 14, "optLo": 17, "optHi": 23, "max": 27 }, "weight": 3 },
+        { "label": "Piogge estive (giu–ago)", "anchor": "season", "from": -4, "to": -2, "rain": { "min": 60, "opt": 180 }, "water": { "min": 5, "opt": 15, "minScore": 0.86 }, "temp": { "min": 14, "optLo": 17, "optHi": 24, "max": 28, "maxScore": 0.4 }, "weight": 3 },
         { "label": "Piogge di inizio autunno (set–ott)", "anchor": "season", "from": -1, "to": 0, "rain": { "min": 50, "opt": 150 }, "weight": 2 },
         { "label": "Pioggia del mese precedente", "anchor": "target", "from": -1, "to": -1, "rain": { "min": 25, "opt": 70 }, "weight": 1 }
       ]
@@ -64,7 +64,7 @@
       "soilClasses": { "calcareo": 1.0, "marnoso": 0.7, "colluviale": 0.5, "arenaceo": 0.3, "alluvionale": 0.25, "sabbioso": 0.25, "argilloso": 0.2, "acido": 0.0 },
       "topo": { "sunny": 0.4 },
       "windows": [
-        { "label": "Temporali estivi (lug–ago)", "anchor": "season", "from": -5, "to": -4, "rain": { "min": 40, "opt": 120 }, "maxDry": 25, "weight": 3 },
+        { "label": "Piogge estive (giu–ago)", "anchor": "season", "from": -6, "to": -4, "rain": { "min": 50, "opt": 150 }, "water": { "min": 5, "opt": 15, "minScore": 0.4 }, "weight": 3 },
         { "label": "Piogge autunnali (set–nov)", "anchor": "season", "from": -3, "to": -1, "rain": { "min": 100, "opt": 250 }, "weight": 1.5 },
         { "label": "Gelate nel mese", "anchor": "target", "from": 0, "to": 0, "frost": { "ok": -5, "bad": -12 }, "weight": 1 }
       ]
@@ -125,8 +125,8 @@
       "topo": { "sunny": 0.15 },
       "windows": [
         { "label": "Piogge primaverili (mar–mag)", "months": [5, 6, 7, 8], "anchor": "season", "from": -3, "to": -1, "rain": { "min": 100, "opt": 250 }, "weight": 3 },
-        { "label": "Pioggia e caldo del periodo", "months": [5, 6, 7, 8], "anchor": "target", "from": -1, "to": 0, "rain": { "min": 30, "opt": 90 }, "maxDry": 25, "temp": { "min": 10, "optLo": 14, "optHi": 22, "max": 27 }, "weight": 1.5 },
-        { "label": "Piogge di fine estate (ago–set)", "months": [10, 11, 12], "anchor": "season", "from": 2, "to": 3, "rain": { "min": 60, "opt": 170 }, "maxDry": 25, "weight": 3 },
+        { "label": "Pioggia e caldo del periodo", "months": [5, 6, 7, 8], "anchor": "target", "from": -1, "to": 0, "rain": { "min": 30, "opt": 90 }, "water": { "min": 5, "opt": 15, "minScore": 0.86 }, "temp": { "min": 10, "optLo": 14, "optHi": 22, "max": 28, "maxScore": 0.35 }, "weight": 1.5 },
+        { "label": "Piogge di fine estate (ago–set)", "months": [10, 11, 12], "anchor": "season", "from": 2, "to": 3, "rain": { "min": 60, "opt": 170 }, "water": { "min": 5, "opt": 25, "minScore": 0.91 }, "weight": 3 },
         { "label": "Pioggia del periodo", "months": [10, 11, 12], "anchor": "target", "from": -1, "to": 0, "rain": { "min": 40, "opt": 110 }, "weight": 1 }
       ]
     },
@@ -153,7 +153,7 @@
       "soilClasses": { "calcareo": 1.0, "marnoso": 0.9, "colluviale": 0.7, "arenaceo": 0.5, "alluvionale": 0.4, "sabbioso": 0.4, "argilloso": 0.4, "acido": 0.1 },
       "topo": { "north": 0.15 },
       "windows": [
-        { "label": "Piogge di fine estate (ago–set)", "anchor": "season", "from": -2, "to": -1, "rain": { "min": 60, "opt": 170 }, "maxDry": 25, "weight": 3 },
+        { "label": "Piogge di fine estate (ago–set)", "anchor": "season", "from": -2, "to": -1, "rain": { "min": 60, "opt": 170 }, "water": { "min": 5, "opt": 25, "minScore": 0.91 }, "weight": 3 },
         { "label": "Pioggia del periodo", "anchor": "target", "from": -1, "to": 0, "rain": { "min": 40, "opt": 110 }, "weight": 1 }
       ]
     },
@@ -209,7 +209,7 @@
       "soilClasses": { "alluvionale": 1.0, "colluviale": 0.8, "argilloso": 0.8, "marnoso": 0.8, "arenaceo": 0.4, "sabbioso": 0.4, "calcareo": 0.3, "acido": 0.05 },
       "topo": { "water": 0.4 },
       "windows": [
-        { "label": "Piogge estive (lug–set)", "anchor": "season", "from": -2, "to": 0, "rain": { "min": 80, "opt": 200 }, "maxDry": 25, "weight": 3 },
+        { "label": "Piogge estive (lug–set)", "anchor": "season", "from": -2, "to": 0, "rain": { "min": 80, "opt": 200 }, "water": { "min": 5, "opt": 25, "minScore": 1 }, "weight": 3 },
         { "label": "Pioggia del mese precedente", "anchor": "target", "from": -1, "to": -1, "rain": { "min": 25, "opt": 70 }, "weight": 1 }
       ]
     }

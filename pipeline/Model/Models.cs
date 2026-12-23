@@ -3,11 +3,17 @@ using System.Text.Json.Serialization;
 
 namespace TartufoMap.Pipeline.Model;
 
-/// <summary>Trapezio: 0 sotto Min, sale fino a OptLo, pieno fino a OptHi, scende a 0 su Max.</summary>
-public sealed record Range4(double Min, double OptLo, double OptHi, double Max);
+/// <summary>Trapezio: 0 sotto Min, sale fino a OptLo, pieno fino a OptHi, scende a MaxScore (di norma 0) su Max e oltre.</summary>
+public sealed record Range4(double Min, double OptLo, double OptHi, double Max, double MaxScore = 0);
 
 /// <summary>Pioggia totale nella finestra: minimo sotto il quale il punteggio è minimo, ottimale da cui è pieno.</summary>
 public sealed record RainReq(double Min, double Opt);
+
+/// <summary>
+/// Acqua disponibile nel terreno (% media della finestra): da Opt in su punteggio pieno, a Min o sotto MinScore,
+/// tanto più alto quanto più le prove sono deboli.
+/// </summary>
+public sealed record WaterReq(double Min, double Opt, double MinScore);
 
 /// <summary>Temperatura minima assoluta: da Ok in su nessun danno, a Bad (o sotto) danno pieno.</summary>
 public sealed record FrostReq(double Ok, double Bad);
@@ -23,7 +29,8 @@ public sealed record WeatherWindow(
     Range4? Temp,
     FrostReq? Frost,
     double Weight,
-    int[]? Months = null);
+    int[]? Months = null,
+    WaterReq? Water = null);
 
 public sealed record Species(
     string Id,

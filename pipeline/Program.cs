@@ -57,9 +57,9 @@ switch (command)
         var species = Json.Read<SpeciesFile>(paths.SpeciesFile).Species;
 
         const int monthsBack = 12, monthsAhead = 6;
-        // Le finestre meteo arrivano fino a ~7 mesi prima dell'inizio stagione: 20 mesi di storico bastano.
+        // Le finestre meteo arrivano fino a 9 mesi prima del mese guardato (nero pregiato a marzo), più 2 mesi perché l'acqua nel terreno si assesti.
         var current = new DateOnly(today.Year, today.Month, 1);
-        var obsStart = current.AddMonths(-(monthsBack + 8));
+        var obsStart = current.AddMonths(-(monthsBack + 11));
 
         // Client a parte: le risposte dei servizi regionali sono grandi e si scaricano compresse.
         using var gzip = new HttpClient(new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.All }) { Timeout = TimeSpan.FromMinutes(2) };

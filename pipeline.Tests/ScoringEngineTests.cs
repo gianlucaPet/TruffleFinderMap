@@ -61,7 +61,7 @@ public class ScoringEngineTests
 
         Assert.True(sDry.InSeason);
         Assert.True(sWet.Score > 0.6, $"estate piovosa: {sWet.Score}");
-        Assert.True(sDry.Score < 0.25, $"estate secca: {sDry.Score}");
+        Assert.True(sDry.Score < sWet.Score * 0.4, $"estate secca: {sDry.Score}, piovosa: {sWet.Score}");
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class ScoringEngineTests
 
     [Theory]
     [InlineData("aestivum", 5, 3, 5)]      // piogge primaverili mar–mag
-    [InlineData("melanosporum", 11, 7, 8)] // temporali estivi lug–ago
+    [InlineData("melanosporum", 11, 6, 8)] // piogge estive giu–ago
     [InlineData("magnatum", 9, 6, 8)]      // piogge estive giu–ago
     public void MesePrimaDellInizioStagione_UsaLePioggeDellaStagioneCheInizia(string id, int month, int dryFrom, int dryTo)
     {
@@ -336,6 +336,72 @@ public class ScoringEngineTests
         Assert.Equal(12, su.Daily[day].Rain);
         Assert.Equal(Math.Round(Normals[0].TMean - 2.75, 1), su.Normal(1).TMean, 1);
         Assert.Same(w, w.Shifted((0, 0)));
+    }
+
+    [Fact]
+    public void AcquaNelTerreno_LaPioggiaRiempie_LEvaporazioneSvuota()
+    {
+        double Water(double mm, DateOnly from, DateOnly to)
+        {
+            var w = new WeatherSeries(Normals);
+            for (var d = new DateOnly(2026, 1, 1); d <= new DateOnly(2026, 12, 31); d = d.AddDays(1))
+                w.SetDay(d, new DailyWeather(d.Day % 6 == 1 ? mm : 0, d.Month is >= 6 and <= 9 ? 24 : 8, d.Month is >= 6 and <= 9 ? 17 : 3, DataSource.Observed));
+            return w.Aggregate(from, to).Water;
+        }
+        var (giu, ago) = (new DateOnly(2026, 6, 1), new DateOnly(2026, 8, 31));
+        Assert.InRange(Water(12, new DateOnly(2026, 1, 1), new DateOnly(2026, 2, 28)), 85, 100); // d'inverno resta pieno
+        Assert.InRange(Water(0, new DateOnly(2026, 7, 1), ago), 0, 1);                            // senza pioggia si svuota
+        double poca = Water(5, giu, ago), tanta = Water(20, giu, ago);
+        Assert.True(poca < tanta && tanta <= 100, $"poca pioggia {poca}, tanta {tanta}");
+    }
+
+    [Fact]
+    public void AcquaNelTerreno_MesiFuturiConLeStime_SenzaDatiNessunVincolo()
+    {
+        var w = new WeatherSeries(Normals);
+        Assert.True(double.IsNaN(w.Aggregate(new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 30)).Water));
+        w.SetDay(new DateOnly(2026, 1, 1), new DailyWeather(0, 8, 3, DataSource.Observed));
+        double prima = w.Aggregate(new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 30)).Water;
+        Assert.InRange(prima, 1, 99);
+        w.SetSeasonal(2026, 6, new MonthlyWeather(300, 12, 0, 5)); // il conto si rifà quando arrivano dati nuovi
+        Assert.True(w.Aggregate(new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 30)).Water > prima);
+    }
+
+    [Theory]
+    [InlineData(6, 15, 28, 14, 6.6, 6.9)]  // giugno caldo: 0,0023 · 45,8 · √14 · 17,1
+    [InlineData(1, 15, 5, 8, 0.6, 1.0)]    // gennaio
+    public void Evaporazione_ValoriTipiciDellItaliaCentrale(int month, int day, double t, double range, double min, double max) =>
+        Assert.InRange(WeatherSeries.Evaporation(new DateOnly(2026, month, day), t, range), min, max);
+
+    [Fact]
+    public void AcquaECaldo_PenalitaFinoAlMinimo_MaiZero()
+    {
+        var win = new WeatherWindow("estate", "season", 0, 0, null, null, null, null, 1, null, new WaterReq(5, 25, 0.3));
+        double At(double water) => ScoringEngine.ScoreWindow(win, new WindowAggregate(0, 20, 10, 0, new Dictionary<DataSource, double>(), Water: water)).Score;
+        Assert.Equal(0.3, At(0), 3);
+        Assert.Equal(0.65, At(15), 3);
+        Assert.Equal(1, At(40), 3);
+        // senza il dato la pioggia pesa come prima
+        var both = win with { Rain = new RainReq(50, 150) };
+        double Rain(double water) => ScoringEngine.ScoreWindow(both, new WindowAggregate(100, 20, 10, 0, new Dictionary<DataSource, double>(), Water: water)).Score;
+        Assert.Equal(Rain(25), Rain(double.NaN), 6);
+        var caldo = new Range4(14, 17, 24, 28, 0.4);
+        Assert.Equal(1, ScoringEngine.Trapezoid(24, caldo));
+        Assert.Equal(0.7, ScoringEngine.Trapezoid(26, caldo), 3);
+        Assert.Equal(0.4, ScoringEngine.Trapezoid(33, caldo), 3);
+        Assert.Equal(0, ScoringEngine.Trapezoid(13, caldo));
+        Assert.Equal(0, ScoringEngine.Trapezoid(28, new Range4(14, 17, 23, 27)));
+    }
+
+    [Fact]
+    public void AcquaNelTerreno_FontiDeboli_AlMassimo5PerCento()
+    {
+        foreach (var s in AllSpecies.Where(s => s.Id != "melanosporum"))
+            foreach (var win in s.Windows.Where(w => w.Water is not null))
+            {
+                double At(double water) => ScoringEngine.ScoreWindow(win, new WindowAggregate(500, 18, 10, 0, new Dictionary<DataSource, double>(), Water: water)).Score;
+                Assert.True(At(0) >= 0.949 * At(100), $"{s.Id} {win.Label}: {At(0)} su {At(100)}");
+            }
     }
 
     [Fact]
