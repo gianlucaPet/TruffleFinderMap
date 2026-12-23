@@ -421,6 +421,24 @@ public class ScoringEngineTests
     }
 
     [Fact]
+    public void Terreno_CalcareEPh_CorreggonoIlTipoDiRoccia()
+    {
+        var s = Sp("magnatum");
+        Dictionary<string, double> rock = new() { ["alluvionale"] = 1 };
+        double Chem(string k) => ScoringEngine.Soil(rock, new() { [k] = 1 }, s);
+        Assert.Equal(1, ScoringEngine.Soil(rock, null, s), 3);
+        Assert.Equal(1, Chem("calcareo"), 3);
+        Assert.Equal(0, Chem("acido"), 3);
+        Assert.InRange(Chem("subacido"), 0.4, 0.5);
+        // roccia poco adatta ma suolo calcareo: sale
+        Dictionary<string, double> poor = new() { ["calcareo"] = 1 };
+        Assert.True(ScoringEngine.Soil(poor, new() { ["calcareo"] = 1 }, s) > ScoringEngine.Soil(poor, null, s));
+        // fonti deboli: nessun effetto
+        var weak = Sp("uncinatum");
+        Assert.Equal(ScoringEngine.Soil(rock, null, weak), ScoringEngine.Soil(rock, new() { ["acido"] = 1 }, weak), 6);
+    }
+
+    [Fact]
     public void ZonaNota_TerrenoAdattoSenzaRitrovamenti_ValeLaMeta()
     {
         var nota = Comune(400, "melanosporum");

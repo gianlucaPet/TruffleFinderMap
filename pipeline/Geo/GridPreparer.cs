@@ -175,7 +175,14 @@ public sealed class GridPreparer(Action<string> log)
             };
         });
 
-        Json.Write(Path.Combine(paths.StaticDir, "grid.json"), new GridFile
+        // calcare e pH vengono dal comando 'chimica': non perderli rifacendo le celle
+        var gridFile = Path.Combine(paths.StaticDir, "grid.json");
+        if (File.Exists(gridFile))
+        {
+            var chem = Json.Read<GridFile>(gridFile).Cells.Where(x => x.Ch is not null).ToDictionary(x => (x.I, x.J), x => x.Ch);
+            foreach (var x in result) x.Ch = chem.GetValueOrDefault((x.I, x.J));
+        }
+        Json.Write(gridFile, new GridFile
         {
             Lon0 = lon0, Lat0 = lat0, Dlon = Dlon, Dlat = Dlat,
             Localities = locNames,

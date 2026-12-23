@@ -11,6 +11,8 @@ export interface GridMeta {
 export interface GridSpecies { h: Uint8Array; weather: Record<string, number[]>; wcells: string[]; v?: string }
 
 export interface CellDetail { k: number; e: number[]; sl: number; su: number; no: number; fl: number; wa: number; im?: number; ea?: number; we?: number; lc: Record<string, number> | null; so: Record<string, number> | null;
+  /** Quota di suolo per classe di calcare e pH (solo Toscana). */
+  ch?: Record<string, number>;
   /** Pioggia della zona se è lontana dal centro del comune (altrimenti vale quella del comune): mesi da from in poi e 12 medie storiche. */
   r?: { from: string; mm: number[]; normal: number[] } }
 
@@ -83,6 +85,14 @@ export function knownShare(g: GridMeta, k: number, known: Set<string>, vocation:
       if (known.has(id)) yes += vocation.has(id) ? 0.5 : 1;
     }
   return n ? yes / n : 0;
+}
+
+/** Terreno 0–1 come nella pipeline (ScoringEngine.Soil): tipo di terreno e, dove sono noti, calcare e pH (media geometrica). */
+export function soilScore(classes: Record<string, number> | null, chem: Record<string, number> | null | undefined, sp: { soilClasses?: Record<string, number>; soilChem?: Record<string, number> }): number {
+  if (!classes || !sp.soilClasses) return 0.7;
+  const sum = (d: Record<string, number>, w: Record<string, number>) => Object.entries(d).reduce((a, [c, f]) => a + f * (w[c] ?? 0), 0);
+  const rock = Math.min(1, sum(classes, sp.soilClasses) / 0.75);
+  return chem && sp.soilChem ? Math.sqrt(rock * Math.min(1, sum(chem, sp.soilChem))) : rock;
 }
 
 /** Quota di superficie dove un tartufo può crescere (esclusi urbano/artificiale 1xx, acque 5xx, spiagge, rocce, ghiacciai). */

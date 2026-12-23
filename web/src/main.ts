@@ -3,7 +3,7 @@ import type { GeoJSONSource, MapGeoJSONFeature } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import { bindChartTips, rainChart } from './chart';
-import { cellBounds, cellName, cellScore, cellsGeoJson, loadCellDetails, loadGrid, loadGridSpecies, type GridMeta, type GridSpecies, knownShare, usable } from './grid';
+import { cellBounds, cellName, cellScore, cellsGeoJson, loadCellDetails, loadGrid, loadGridSpecies, type GridMeta, type GridSpecies, knownShare, usable, soilScore } from './grid';
 import { fetchLiveRain } from './live';
 import { MEASURED, rainGap, windowSource } from './source';
 import { computeMicro, MICRO_WANTS } from './microhabitat';
@@ -625,7 +625,8 @@ async function renderCellSheet(k: number) {
   const cover = lc ? Math.min(1, Object.entries(sp.hostClasses).reduce((a, [c, wt]) => a + (lc[c] ?? 0) * wt, 0) / (sp.fullCover ?? 0.35)) : 0.6;
   const free = usable(lc);
   const so = cd.so ?? d.soil ?? null;
-  const soil = so && sp.soilClasses ? Math.min(1, Object.entries(so).reduce((a, [c, f]) => a + f * (sp.soilClasses![c] ?? 0), 0) / 0.75) : 0.7;
+  const chem = cd.ch ?? d.soilChem ?? null;
+  const soil = soilScore(so, chem, sp);
   const topo = topoFactor(sp, cd);
   const known = scores.known.includes(istat);
   const kShare = knownShare(grid, k, new Set(scores.known), new Set(scores.vocation));
@@ -655,7 +656,7 @@ async function renderCellSheet(k: number) {
     ${inSeason ? section('zona', '⛰️', 'Zona', 'quota, bosco, terreno, esposizione', `<ul class="why">
       ${row(cls(alt, 0.6, 0.3), 'Quota', `quota adatta sul ${pct(alt)} della zona (ideale ${sp.altitude.optLo}–${sp.altitude.optHi} m)`, alt)}
       ${row(cls(cover, 0.6, 0.3), 'Bosco', (hosts.length ? 'adatti alla specie: ' + hosts.map(([c, f]) => `${CLC_LABEL[c] ?? c} ${pct(f)}`).join(', ') : 'nessun bosco adatto alla specie in questa zona') + (free < 0.9 ? `<br><small class="muted">${pct(1 - free)} della zona è città, acqua o roccia: lì niente tartufi</small>` : ''), cover)}
-      ${row(cls(soil, 0.6, 0.3), 'Terreno', so ? Object.entries(so).filter(([, f]) => f >= 0.05).map(([c, f]) => { const wt = sp.soilClasses?.[c] ?? 0; return `<span class="soil-${wt >= 0.7 ? 'ok' : wt >= 0.4 ? 'mid' : 'ko'}">${SOIL_LABEL[c] ?? c} ${pct(f)}</span>`; }).join(', ') : 'non disponibile', soil)}
+      ${row(cls(soil, 0.6, 0.3), 'Terreno', so ? Object.entries(so).filter(([, f]) => f >= 0.05).map(([c, f]) => { const wt = sp.soilClasses?.[c] ?? 0; return `<span class="soil-${wt >= 0.7 ? 'ok' : wt >= 0.4 ? 'mid' : 'ko'}">${SOIL_LABEL[c] ?? c} ${pct(f)}</span>`; }).join(', ') + chemText(chem, sp) : 'non disponibile', soil)}
       ${row(cls(topo, 0.85, 0.7), 'Esposizione e acqua', `esposizione: ${aspectTxt(cd)} · pendenza media ${cd.sl}° · vicino a corsi d'acqua ${pct(cd.wa)}${cd.im ? ` · fossi e vallecole ${pct(cd.im)}` : ''}${topoWanted ? `<br><small class="muted">la specie preferisce: ${topoWanted}</small>` : ''}`, topo)}
     </ul>
     <p class="muted small"><b>Habitat ${esc(sp.name.toLowerCase())}:</b> ${esc(sp.hosts)}. Suolo: ${esc(sp.soil)}.</p>
@@ -941,6 +942,17 @@ async function renderSheet(id: string) {
   bindSheet(body);
 }
 
+const CHEM_LABEL: Record<string, string> = { calcareo: 'calcareo', pococalcare: 'poco calcareo', neutro: 'senza calcare', subacido: 'leggermente acido', acido: 'acido' };
+
+/** Calcare e pH del suolo (Toscana), colorati secondo la specie; niente per le specie senza fonti. */
+function chemText(chem: Record<string, number> | null | undefined, sp: Species): string {
+  if (!chem || !sp.soilChem) return '';
+  return `<br>calcare e pH: ${Object.entries(chem).filter(([, f]) => f >= 0.05).map(([c, f]) => {
+    const w = sp.soilChem![c] ?? 0;
+    return `<span class="soil-${w >= 0.7 ? 'ok' : w >= 0.4 ? 'mid' : 'ko'}">${CHEM_LABEL[c] ?? c} ${Math.round(f * 100)}%</span>`;
+  }).join(', ')}`;
+}
+
 const knownBadge = (istat: string) => (scores?.vocation?.includes(istat) ? 'terreno adatto' : 'zona nota');
 
 /** del 5, dell'8. */
@@ -1055,7 +1067,7 @@ function habitatRows(d: ComuneDetail, sp: Species, h: ComuneDetail['species'][st
         const w = sp.soilClasses?.[k] ?? 0;
         return `<span class="soil-${w >= 0.7 ? 'ok' : w >= 0.4 ? 'mid' : 'ko'}">${SOIL_LABEL[k] ?? k} ${pct(v)}</span>`;
       });
-    soil = parts.join(', ') + `<br><small class="muted">verde = adatto, rosso = poco adatto a questa specie${d.soilSource ? ' · ' + esc(d.soilSource) : ''}</small>`;
+    soil = parts.join(', ') + chemText(d.soilChem, sp) + `<br><small class="muted">verde = adatto, rosso = poco adatto a questa specie${d.soilSource ? ' · ' + esc(d.soilSource) : ''}</small>`;
   }
   const sc = cls(h.soil, 0.6, 0.3);
   return `<li class="${cc}"><span class="ico">${ico(cc)}</span><div><b>Bosco</b><br>${cover}</div><span class="pct">${pct(h.cover)}</span></li>

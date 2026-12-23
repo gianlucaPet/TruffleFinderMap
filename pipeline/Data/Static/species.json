@@ -1,5 +1,5 @@
 {
-  "_note": "Requisiti e calendari INDICATIVI. Verificare sempre il calendario regionale vigente (L. 752/1985; L.R. Toscana 36/2023; L.R. Umbria 12/2015; L.R. Marche 5/2013) prima della raccolta. 'anchor: season' = mesi relativi al mese di inizio stagione (0 = mese di inizio); 'anchor: target' = mesi relativi al mese che stai guardando. 'rain' = pioggia totale (mm) nella finestra: sotto 'min' punteggio minimo, da 'opt' in su pieno. 'water' = acqua disponibile nel terreno, % media: da 'opt' in su pieno, a 'min' o sotto vale 'minScore', più alto dove le prove sono deboli (0,86–0,91 = al massimo 5% in meno sulla finestra; 1 = nessun effetto). 'temp' = temperatura media della finestra (°C); a 'max' e oltre vale 'maxScore' (0 se manca). 'frost' = media delle 3 notti più fredde (°C): da 'ok' in su nessun danno, a 'bad' danno pieno.",
+  "_note": "Requisiti e calendari INDICATIVI. Verificare sempre il calendario regionale vigente (L. 752/1985; L.R. Toscana 36/2023; L.R. Umbria 12/2015; L.R. Marche 5/2013) prima della raccolta. 'anchor: season' = mesi relativi al mese di inizio stagione (0 = mese di inizio); 'anchor: target' = mesi relativi al mese che stai guardando. 'rain' = pioggia totale (mm) nella finestra: sotto 'min' punteggio minimo, da 'opt' in su pieno. 'water' = acqua disponibile nel terreno, % media: da 'opt' in su pieno, a 'min' o sotto vale 'minScore', più alto dove le prove sono deboli (0,86–0,91 = al massimo 5% in meno sulla finestra; 1 = nessun effetto). 'soilChem' = quanto va bene il suolo secondo calcare e pH della carta dei suoli (solo Toscana): calcareo = CaCO3 da 5% e pH da 7,2; pococalcare = CaCO3 1–5% e pH da 7; neutro = senza calcare, pH da 7; subacido = pH 6–7; acido = sotto 6; manca dove le fonti sono deboli. 'temp' = temperatura media della finestra (°C); a 'max' e oltre vale 'maxScore' (0 se manca). 'frost' = media delle 3 notti più fredde (°C): da 'ok' in su nessun danno, a 'bad' danno pieno.",
   "_legal": "Date di raccolta per regione dai testi di legge, verificate il 2026-12-22. from/to = MM-GG; 'last-sun-MM' = ultima domenica del mese. Se 'to' viene prima di 'from' il periodo passa l'anno. Le Regioni possono variarle in base al clima.",
   "legalSources": {
     "Toscana": { "law": "L.R. 36/2023, art. 8", "url": "https://www.regione.toscana.it/-/tartufi-avviso-per-il-calendario-di-raccolta" },
@@ -33,6 +33,7 @@
       "hostClasses": { "311": 1.0, "313": 0.7, "324": 0.5, "224": 0.6, "222": 0.2, "243": 0.3 },
       "fullCover": 0.2,
       "soilClasses": { "alluvionale": 1.0, "colluviale": 0.9, "marnoso": 0.9, "arenaceo": 0.7, "sabbioso": 0.8, "argilloso": 0.6, "calcareo": 0.35, "acido": 0.1 },
+      "soilChem": { "calcareo": 1.0, "pococalcare": 0.85, "neutro": 0.5, "subacido": 0.2, "acido": 0.0 },
       "topo": { "water": 0.45, "north": 0.15 },
       "windows": [
         { "label": "Piogge estive (giu–ago)", "anchor": "season", "from": -4, "to": -2, "rain": { "min": 60, "opt": 180 }, "water": { "min": 5, "opt": 15, "minScore": 0.86 }, "temp": { "min": 14, "optLo": 17, "optHi": 24, "max": 28, "maxScore": 0.4 }, "weight": 3 },
@@ -62,6 +63,7 @@
       "altitude": { "min": 100, "optLo": 300, "optHi": 1000, "max": 1300 },
       "hostClasses": { "311": 1.0, "323": 0.8, "313": 0.7, "324": 0.6, "243": 0.3 },
       "soilClasses": { "calcareo": 1.0, "marnoso": 0.7, "colluviale": 0.5, "arenaceo": 0.3, "alluvionale": 0.25, "sabbioso": 0.25, "argilloso": 0.2, "acido": 0.0 },
+      "soilChem": { "calcareo": 1.0, "pococalcare": 0.8, "neutro": 0.5, "subacido": 0.15, "acido": 0.0 },
       "topo": { "sunny": 0.4 },
       "windows": [
         { "label": "Piogge estive (giu–ago)", "anchor": "season", "from": -6, "to": -4, "rain": { "min": 50, "opt": 150 }, "water": { "min": 5, "opt": 15, "minScore": 0.4 }, "weight": 3 },
@@ -91,6 +93,7 @@
       "altitude": { "min": 0, "optLo": 0, "optHi": 700, "max": 1000 },
       "hostClasses": { "312": 1.0, "313": 0.9, "311": 0.6, "324": 0.5, "243": 0.2 },
       "soilClasses": { "sabbioso": 1.0, "alluvionale": 0.7, "arenaceo": 0.7, "calcareo": 0.65, "marnoso": 0.6, "colluviale": 0.6, "argilloso": 0.4, "acido": 0.3 },
+      "soilChem": { "calcareo": 1.0, "pococalcare": 0.95, "neutro": 0.85, "subacido": 0.5, "acido": 0.2 },
       "topo": { "flat": 0.15 },
       "windows": [
         { "label": "Piogge autunnali (set–dic)", "anchor": "season", "from": -4, "to": -1, "rain": { "min": 120, "opt": 320 }, "weight": 3 },
@@ -122,6 +125,7 @@
       "altitude": { "min": 0, "optLo": 200, "optHi": 1200, "max": 1500 },
       "hostClasses": { "311": 1.0, "313": 0.9, "312": 0.6, "324": 0.6, "243": 0.3 },
       "soilClasses": { "calcareo": 1.0, "marnoso": 0.9, "colluviale": 0.7, "arenaceo": 0.5, "alluvionale": 0.5, "sabbioso": 0.5, "argilloso": 0.4, "acido": 0.1 },
+      "soilChem": { "calcareo": 1.0, "pococalcare": 1.0, "neutro": 0.9, "subacido": 0.5, "acido": 0.1 },
       "topo": { "sunny": 0.15 },
       "windows": [
         { "label": "Piogge primaverili (mar–mag)", "months": [5, 6, 7, 8], "anchor": "season", "from": -3, "to": -1, "rain": { "min": 100, "opt": 250 }, "weight": 3 },
@@ -178,6 +182,7 @@
       "altitude": { "min": 0, "optLo": 200, "optHi": 1000, "max": 1200 },
       "hostClasses": { "311": 1.0, "313": 0.8, "324": 0.6, "243": 0.3 },
       "soilClasses": { "marnoso": 1.0, "calcareo": 0.9, "colluviale": 0.8, "alluvionale": 0.6, "argilloso": 0.6, "arenaceo": 0.4, "sabbioso": 0.3, "acido": 0.05 },
+      "soilChem": { "calcareo": 1.0, "pococalcare": 1.0, "neutro": 0.8, "subacido": 0.4, "acido": 0.1 },
       "topo": { "water": 0.2, "north": 0.15 },
       "windows": [
         { "label": "Piogge di fine estate–autunno (ago–ott)", "anchor": "season", "from": -5, "to": -3, "rain": { "min": 100, "opt": 260 }, "weight": 3 },

@@ -69,6 +69,7 @@ public sealed class ComuniPreparer(OpenTopoDataClient elevationClient, Action<st
                 LandCoverSource = previous.GetValueOrDefault(c.Id)?.LandCoverSource,
                 Soil = previous.GetValueOrDefault(c.Id)?.Soil,
                 SoilSource = previous.GetValueOrDefault(c.Id)?.SoilSource,
+                SoilChem = previous.GetValueOrDefault(c.Id)?.SoilChem,
             });
         }
 

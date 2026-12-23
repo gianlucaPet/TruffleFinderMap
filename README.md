@@ -62,6 +62,7 @@ dotnet run --project pipeline -- prepare        # comuni e quote (una volta)
 dotnet run --project pipeline -- landcover      # bosco per comune (una volta, scarica circa 400 MB)
 dotnet run --project pipeline -- grid           # zone da 1 km (una volta, dopo landcover e soil)
 dotnet run --project pipeline -- soil           # terreno per comune (una volta, servono gli archivi in .cache/soil)
+dotnet run --project pipeline -- chimica        # calcare e pH in Toscana (una volta, dopo grid)
 dotnet run --project pipeline -- run --wait     # meteo + punteggi → web/public/data
 
 # webapp
@@ -112,14 +113,14 @@ L'obiettivo è evidenziare i posti dove ci sono le condizioni di cui ogni tartuf
 
 **Il posto giusto**
 
-- [ ] **14. Terreno vero**: calcare, pH, sabbia e argilla al posto delle classi dedotte dalla roccia.
-- [ ] **15. Acqua trattenuta secondo il terreno**: la sabbia si asciuga prima dell'argilla (dipende dal 14).
-- [ ] **16. Boschi più precisi**, soprattutto nelle Marche.
+- [x] **14. Terreno vero in Toscana**: calcare e pH dalla carta dei suoli, accanto al tipo di roccia. Per Umbria e Marche non abbiamo trovato dati scaricabili: resta la roccia.
+- [x] **15. Acqua trattenuta secondo il terreno**: misurata, non serve. I suoli toscani trattengono quasi tutti la stessa acqua (vedi sotto).
+- [ ] **16. Boschi più precisi**: provata la carta Copernicus a 10 m sulle tartufaie umbre, non distingue meglio di quella attuale. Da rivedere solo per le Marche.
 - [x] **17. Zone note**: dove una carta dice solo "terreno adatto" la riduzione è del 5%, a metà tra nota (0%) e fuori elenco (10%).
 
 **Capire se la mappa ci prende**
 
-- [ ] **18. Confronto con ritrovamenti veri**, comprese le uscite a vuoto.
+- [ ] **18. Confronto con ritrovamenti veri**: fatto per il nero pregiato in Umbria (vedi sotto). Mancano le altre specie, il meteo e le uscite a vuoto.
 - [ ] **19. Rivedere le soglie** di pioggia, caldo e gelo (dopo il 18).
 
 **Meteo più preciso**
@@ -131,8 +132,8 @@ L'obiettivo è evidenziare i posti dove ci sono le condizioni di cui ogni tartuf
 
 **Nel tempo**
 
-- [ ] **24. Raccolta dati**: giorni mancanti dell'Umbria, aggiornamento annuale delle Marche, blocco di GitHub dopo 60 giorni senza modifiche.
-- [ ] **25. App**: il punteggio minimo vale anche per le classifiche (fatto); pioggia in diretta in Toscana.
+- [x] **24. Raccolta dati**: ogni avvio tiene attivi quelli notturni (da controllare a marzo 2027).
+- [x] **25. App**: il punteggio minimo vale anche per le classifiche. La pioggia in diretta in Toscana non serve: al tartufo bastano i dati fino a ieri.
 
 ### Da migliorare
 
@@ -161,14 +162,15 @@ Cose che funzionano ma non convincono del tutto, messe da parte per dopo.
 | 13 | Scorzone: conterebbe lo scarto di temperatura dalla norma del posto, ma è misurato solo in Germania e Svizzera ([Steidinger 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9828532)) | dati italiani |
 | 12 | La notte più fredda del mese ha ancora 1,4 °C di errore | tenere conto di conche e fondovalle |
 | 11 | Le stazioni delle Marche che non sono su Meteo-Hub (circa 50 su 163) si fermano al 21/12/2026 | aggiungere ogni anno il nuovo annale o un'estrazione da SIRMIP |
-| 11 | GitHub sospende gli avvii notturni dopo 60 giorni senza modifiche al repo: oltre 10 giorni di fermo i dati di Umbria e Marche si perdono | riattivare il workflow quando arriva l'email di GitHub, o renderlo automatico |
+| 24 | GitHub sospende gli avvii notturni dopo 60 giorni senza modifiche al repo: ora ogni avvio li riattiva da solo, ma che questo azzeri il conteggio lo dicono solo [altri utenti](https://github.com/PhrozenByte/gh-workflow-immortality), non GitHub | controllare a marzo 2027 |
+| 14 | Calcare e pH valgono per tipo di suolo, non per punto; uncinato e nero liscio restano sulla sola roccia; al confine tra Toscana e Umbria/Marche il metodo cambia | dati dei suoli di Umbria e Marche |
+| 18 | Le 46 tartufaie umbre del bianco non bastano a giudicare la mappa: 14 su 38 zone hanno una quota incompatibile con le coordinate, le altre danno un segnale debole (60 su 100) | ritrovamenti propri |
 | 11 | Umbria: mancano i giorni 1–13 dicembre 2026, e a gennaio il file ufficiale riparte dall'anno nuovo | a inizio anno aggiornare `umbria.json` dallo storico regionale |
 | 11 | La LPRM delle Marche e la CC BY-SA della Toscana potrebbero non essere compatibili nei 17 comuni che usano entrambe | chiedere alla Protezione Civile delle Marche |
 | 11 | Alcuni comuni dipendono quasi da un solo pluviometro (es. Attigliano, 93%) | dare meno peso alla singola stazione |
 | 11 | 23 stazioni umbre hanno coordinate diverse tra open data e Meteo-Hub, fino a 1,7 km | verificare le posizioni |
 | 11 | In Umbria l'errore sulla pioggia del mese è più alto (25%): meno stazioni e più distanti | verificare i pluviometri sospetti |
 | 11 | Marche: medie storiche ancora da Open-Meteo, lo storico misurato parte dal 2024 | convertire anche gli annali 2017–2023 |
-| 11 | La pioggia in diretta non c'è in Toscana | cercare una fonte aperta in tempo reale |
 | 10 | Le soglie di pioggia delle specie non sono state riviste con i dati misurati | confronto con i ritrovamenti |
 
 ### Pioggia misurata (passo 10)
@@ -258,6 +260,22 @@ Quanto pesa, secondo le prove:
 La condizione è piena dal 15% nelle finestre estive e dal 25% in quelle che arrivano a settembre, minima al 5%. Sono soglie nostre, scelte guardando i 590 comuni nel 2025 e nel 2026: d'estate la mediana è 15% e 12%.
 
 **Caldo estivo:** il vecchio zero a 27 °C di media non aveva fonti. Le zone europee del bianco stanno quasi tutte sotto 24,3 °C di media giugno–agosto ([Čejka 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC10752849)), ma nel 2003, estate caldissima, un'azienda di San Miniato dichiara un'annata eccellente ([Salerni 2026](https://doi.org/10.3390/su18115543)). Ora il bianco è pieno fino a 24 °C e scende a 0,4 a 28; lo scorzone è pieno fino a 22 e scende a 0,35 a 28.
+
+### Calcare e pH in Toscana (passo 14)
+
+- **Fonte:** Regione Toscana, DB Pedologico (CC BY 4.0), 615 unità di suolo, 98% del territorio. Per 132 tipi di suolo la mediana dei campioni (almeno 3), per gli altri 344 la descrizione della legenda ufficiale, che concorda con i campioni al 92% su calcareo sì o no, al 71% sulla classe esatta (97% entro una classe) e ha 0,3 di errore medio sul pH. Dieci tipi letti male in automatico sono corretti a mano sul testo.
+- **Classi:** calcareo (CaCO₃ da 5%, pH da 7,2), poco calcareo (1–5%), senza calcare (pH da 7), leggermente acido (6–7), acido (sotto 6). I pesi per specie sono in `species.json` (`soilChem`), dai suoli misurati nelle tartufaie naturali italiane ([Raglione e Owczarek 2005](https://www.mycobiota.com/mycobalcan_pdf/0222_Raglione.pdf)).
+- **Punteggio:** terreno = √(tipo di roccia × calcare e pH).
+- **Prova:** quanto spesso un comune dell'elenco ufficiale del bianco ha un terreno migliore di uno fuori elenco: dal 73% all'83% (50% = caso). Con le zone note (elenchi più tradizione): bianchetto dal 66 al 77%, scorzone dal 52 al 64%. Sui soli 8 comuni ufficiali del bianchetto invece scende dal 66 al 63%: sono troppo pochi per dire se è un peggioramento.
+- **Rifare i dati:** `dotnet run --project pipeline -- chimica` aggiorna `grid.json` e `comuni.json` da `suoli_toscana.json`.
+
+### Acqua trattenuta secondo il terreno (passo 15)
+
+Calcolata da argilla, sabbia e sostanza organica di 138 tipi di suolo toscani (formule di Saxton e Rawls 2006): in 50 cm di terra 73 mm di mediana, da 45 a 87 nel 90% dei casi. Il calcolo usa 75 mm per tutti. Con il valore vero di ogni suolo, nell'estate 2026 il fattore dell'acqua andrebbe da 0,69 a 0,75 per il nero pregiato (ora 0,73) e da 0,93 a 0,94 per il bianco: troppo poco per complicare il calcolo. I sassi non sono contati: nei terreni molto sassosi l'acqua è meno.
+
+### La mappa riconosce le tartufaie vere? (passo 18)
+
+50 tartufaie naturali di nero pregiato rilevate in Umbria nel 1985–88 (atti del congresso di Spoleto 1988). Le loro zone hanno in media un habitat migliore di 80 zone umbre su 100, e nessuna cade tra le 25 peggiori. Pesano soprattutto terreno (81) e bosco (72). I punti non sono nel repo: il sito che li pubblica ammette solo l'uso personale.
 
 ### Tipo di bosco nelle Marche (passo 8)
 

@@ -68,3 +68,15 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # GitHub sospende gli avvii notturni dopo 60 giorni senza modifiche al repo: riattivarli ogni volta azzera il conteggio.
+  attivo:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow enable daily.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

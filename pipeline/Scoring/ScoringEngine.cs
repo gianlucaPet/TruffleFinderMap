@@ -81,14 +81,24 @@ public static class ScoringEngine
         double cover = Cover(c.LandCover, s);
 
         bool soilEstimated = c.Soil is null || s.SoilClasses is null;
-        double soil = soilEstimated
-            ? DefaultSoil
-            : Math.Clamp(c.Soil!.Sum(x => x.Value * s.SoilClasses!.GetValueOrDefault(x.Key)) / FullSoilSuitability, 0, 1);
+        double soil = Soil(c.Soil, c.SoilChem, s);
 
         bool known = c.IsKnownFor(s.Id);
         double score = alt * CoverFactor(c.LandCover, s) * (0.4 + 0.6 * soil) * KnownFactor(c.KnownLevel(s.Id));
         return new HabitatResult(Math.Round(score, 3), Math.Round(alt, 3), Math.Round(cover, 3), known, coverEstimated,
             Math.Round(soil, 3), soilEstimated);
+    }
+
+    /// <summary>
+    /// Terreno 0–1: adatto secondo il tipo (classes) e, dove calcare e pH sono noti (chem), media geometrica con quelli.
+    /// Un suolo acido su roccia adatta, o calcareo su roccia di solito povera di calcare, viene così corretto.
+    /// </summary>
+    public static double Soil(Dictionary<string, double>? classes, Dictionary<string, double>? chem, Species s)
+    {
+        if (classes is null || s.SoilClasses is null) return DefaultSoil;
+        double rock = Math.Clamp(classes.Sum(x => x.Value * s.SoilClasses.GetValueOrDefault(x.Key)) / FullSoilSuitability, 0, 1);
+        return chem is null || s.SoilChem is null ? rock
+            : Math.Sqrt(rock * Math.Clamp(chem.Sum(x => x.Value * s.SoilChem.GetValueOrDefault(x.Key)), 0, 1));
     }
 
     /// <summary>Saturazioni dei fattori di terreno/esposizione: oltre questa quota della cella il fattore è pieno.</summary>
@@ -128,8 +138,7 @@ public static class ScoringEngine
         double alt = g.E.Length == 0 ? 0.5 : g.E.Average(e => Trapezoid(e, s.Altitude));
         var lc = g.Lc ?? c.LandCover;
         var so = g.So ?? c.Soil;
-        double soil = so is null || s.SoilClasses is null ? DefaultSoil
-            : Math.Clamp(so.Sum(x => x.Value * s.SoilClasses.GetValueOrDefault(x.Key)) / FullSoilSuitability, 0, 1);
+        double soil = Soil(so, g.Ch ?? c.SoilChem, s);
         return alt * CoverFactor(lc, s) * (0.4 + 0.6 * soil) * Topo(g, s) * KnownFactor(known ?? c.KnownLevel(s.Id));
     }
 

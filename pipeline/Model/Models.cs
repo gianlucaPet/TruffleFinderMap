@@ -48,7 +48,9 @@ public sealed record Species(
     Dictionary<string, double>? Topo,
     WeatherWindow[] Windows,
     double? FullCover = null,
-    Dictionary<string, LegalPeriod[]>? Legal = null);
+    Dictionary<string, LegalPeriod[]>? Legal = null,
+    // quanto va bene ogni classe di calcare e pH (0–1); null = fonti troppo deboli, non si usa
+    Dictionary<string, double>? SoilChem = null);
 
 /// <summary>Periodo di raccolta consentito: MM-GG oppure "last-sun-MM" (ultima domenica del mese); To prima di From = passa l'anno.</summary>
 public sealed record LegalPeriod(string From, string To, string? Note = null);
@@ -88,6 +90,8 @@ public sealed class Comune
     /// <summary>Frazione di superficie per classe di terreno (calcareo, marnoso, …). Null = non calcolato.</summary>
     public Dictionary<string, double>? Soil { get; set; }
     public string? SoilSource { get; set; }
+    /// <summary>Quota di suolo per classe di calcare e pH (solo Toscana, vedi SoilChemistry).</summary>
+    public Dictionary<string, double>? SoilChem { get; set; }
 
     /// <summary>Indicato solo da carte di vocazione: terreno adatto, presenza non accertata.</summary>
     public bool IsVocationOnly(string speciesId) =>
@@ -177,6 +181,8 @@ public sealed class GridCell
     public double Im { get; init; }
     public Dictionary<string, double>? Lc { get; init; }
     public Dictionary<string, double>? So { get; init; }
+    /// <summary>Quota di suolo per classe di calcare e pH (solo Toscana, vedi SoilChemistry).</summary>
+    public Dictionary<string, double>? Ch { get; set; }
     /// <summary>Indice della località abitata più vicina in GridFile.Localities (-1 = nessuna entro 6 km).</summary>
     public int Loc { get; init; } = -1;
 }

@@ -44,6 +44,10 @@ switch (command)
         new SoilPreparer(Log).Run(paths);
         break;
 
+    case "chimica":
+        new SoilChemistry(Log).Run(paths);
+        break;
+
     case "run":
     {
         if (!File.Exists(paths.ComuniFile))
